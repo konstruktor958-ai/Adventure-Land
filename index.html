@@ -1,0 +1,2884 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Adventure Land</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <!-- Telegram Web App SDK -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <!-- Three.js через CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #9bd7f8;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            color: #f8fafc;
+        }
+
+        #game-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Подводный оттенок экрана */
+        #water-tint {
+            position: fixed;
+            inset: 0;
+            background: radial-gradient(circle at center, rgba(14, 165, 233, 0.22), rgba(3, 105, 161, 0.56));
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.25s ease;
+            z-index: 5;
+        }
+
+        /* Прицел в центре экрана */
+        #crosshair {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            width: 18px;
+            height: 18px;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            z-index: 10;
+            opacity: 0;
+            transition: opacity 0.2s ease;
+        }
+
+        #crosshair::before,
+        #crosshair::after {
+            content: '';
+            position: absolute;
+            background: rgba(255, 255, 255, 0.88);
+            border-radius: 2px;
+            box-shadow: 0 0 4px rgba(0, 0, 0, 0.65);
+        }
+
+        #crosshair::before {
+            top: 50%;
+            left: 0;
+            width: 100%;
+            height: 2px;
+            transform: translateY(-50%);
+        }
+
+        #crosshair::after {
+            left: 50%;
+            top: 0;
+            width: 2px;
+            height: 100%;
+            transform: translateX(-50%);
+        }
+
+        /* Верхний HUD */
+        /* Безопасные зоны Telegram Mini App */
+        #hud {
+            top: calc(14px + env(safe-area-inset-top, 0px));
+            left: calc(14px + env(safe-area-inset-left, 0px));
+            right: calc(14px + env(safe-area-inset-right, 0px));
+        }
+
+        #hud {
+            position: fixed;
+            top: 14px;
+            left: 14px;
+            right: 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 12px;
+            z-index: 12;
+            pointer-events: none;
+        }
+
+        .hud-card {
+            background: rgba(15, 23, 42, 0.62);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            border-radius: 14px;
+            padding: 10px 14px;
+            box-shadow: 0 10px 26px rgba(0, 0, 0, 0.25);
+        }
+
+        .hud-title {
+            font-size: 15px;
+            font-weight: 800;
+            letter-spacing: 0.2px;
+            margin-bottom: 4px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        #biome-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #4ade80;
+            box-shadow: 0 0 10px #4ade80;
+            flex-shrink: 0;
+        }
+
+        .hud-meta {
+            font-size: 12px;
+            color: #cbd5e1;
+            line-height: 1.45;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .hud-actions {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 8px;
+            pointer-events: auto;
+        }
+
+        .hud-btn-row {
+            display: flex;
+            gap: 8px;
+        }
+
+        .hud-btn {
+            background: rgba(15, 23, 42, 0.66);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            color: #f1f5f9;
+            padding: 8px 12px;
+            border-radius: 10px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.15s ease, transform 0.1s ease;
+        }
+
+        .hud-btn:hover {
+            background: rgba(30, 41, 59, 0.88);
+        }
+
+        .hud-btn:active {
+            transform: scale(0.96);
+        }
+
+        /* Полоска стамины (выносливости) внизу экрана */
+        #stamina-wrap {
+            position: fixed;
+            left: 50%;
+            bottom: 22px;
+            transform: translateX(-50%);
+            width: min(290px, 58vw);
+            z-index: 12;
+            pointer-events: none;
+            background: rgba(15, 23, 42, 0.62);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            border-radius: 999px;
+            padding: 7px 12px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+        }
+
+        .stamina-header {
+            display: flex;
+            justify-content: space-between;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.6px;
+            text-transform: uppercase;
+            color: #e2e8f0;
+            margin-bottom: 4px;
+            padding: 0 2px;
+        }
+
+        .stamina-track {
+            width: 100%;
+            height: 8px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.14);
+            overflow: hidden;
+        }
+
+        #stamina-fill {
+            width: 100%;
+            height: 100%;
+            border-radius: 999px;
+            background: #22c55e;
+            transition: width 0.08s linear, background-color 0.2s ease;
+        }
+
+        /* Сенсорное управление для телефонов и планшетов */
+        #touch-controls {
+            position: fixed;
+            inset: 0;
+            z-index: 11;
+            pointer-events: none;
+            display: none;
+        }
+
+        #look-zone {
+            position: fixed;
+            top: 0;
+            right: 0;
+            width: 55%;
+            height: 100%;
+            pointer-events: auto;
+        }
+
+        #joystick-base {
+            position: fixed;
+            left: 24px;
+            bottom: 30px;
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            background: rgba(15, 23, 42, 0.42);
+            border: 2px solid rgba(255, 255, 255, 0.26);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            pointer-events: auto;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            touch-action: none;
+        }
+
+        #joystick-knob {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background: rgba(248, 250, 252, 0.85);
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+            pointer-events: none;
+            transform: translate(0px, 0px);
+        }
+
+        #jump-btn, #sprint-btn {
+            position: fixed;
+            border-radius: 50%;
+            border: 2px solid rgba(255, 255, 255, 0.34);
+            background: rgba(15, 23, 42, 0.62);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            color: #f8fafc;
+            font-weight: 800;
+            letter-spacing: 0.4px;
+            pointer-events: auto;
+            box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
+            touch-action: none;
+        }
+
+        #jump-btn {
+            right: 26px;
+            bottom: 34px;
+            width: 82px;
+            height: 82px;
+            font-size: 12px;
+        }
+
+        #sprint-btn {
+            right: 120px;
+            bottom: 34px;
+            width: 72px;
+            height: 72px;
+            font-size: 12px;
+        }
+
+        #sprint-btn.active {
+            background: linear-gradient(135deg, rgba(250, 204, 21, 0.9), rgba(249, 115, 22, 0.9));
+            border-color: rgba(254, 240, 138, 0.9);
+            color: #0f172a;
+        }
+
+        #jump-btn:active, #sprint-btn:active {
+            transform: scale(0.92);
+        }
+
+        /* Стартовый экран / пауза (тёмное стекло) */
+        #overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 20;
+            background: rgba(2, 6, 23, 0.62);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            display: flex;
+            align-items: flex-start;
+            justify-content: center;
+            padding: clamp(10px, 3vw, 24px);
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .panel {
+            width: min(620px, 100%);
+            max-height: calc(100dvh - 24px);
+            margin: auto;
+            background: rgba(15, 23, 42, 0.90);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            border-radius: 20px;
+            padding: clamp(16px, 3.5vw, 28px);
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .panel h1 {
+            font-size: clamp(26px, 5vw, 34px);
+            font-weight: 800;
+            letter-spacing: -0.5px;
+            background: linear-gradient(135deg, #ffffff, #7dd3fc);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 8px;
+        }
+
+        .badge {
+            display: inline-block;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.7px;
+            text-transform: uppercase;
+            color: #fde047;
+            background: rgba(250, 204, 21, 0.14);
+            border: 1px solid rgba(250, 204, 21, 0.35);
+            border-radius: 999px;
+            padding: 4px 12px;
+            margin-bottom: 14px;
+        }
+
+        .panel p {
+            font-size: 14px;
+            line-height: 1.55;
+            color: #cbd5e1;
+            margin-bottom: 18px;
+        }
+
+        .controls-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 22px;
+            text-align: left;
+        }
+
+        .ctrl-box {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 12px;
+            padding: 12px;
+            font-size: 12px;
+            line-height: 1.6;
+            color: #e2e8f0;
+        }
+
+        .ctrl-box strong {
+            display: block;
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            color: #7dd3fc;
+            margin-bottom: 4px;
+        }
+
+        .mode-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 14px;
+            padding: 12px 14px;
+            margin-bottom: 14px;
+            text-align: left;
+        }
+        .mode-row label {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 700;
+            color: #f8fafc;
+            width: 100%;
+        }
+        .mode-row input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            accent-color: #facc15;
+            cursor: pointer;
+        }
+        .mode-sub {
+            display: block;
+            font-size: 11px;
+            font-weight: 400;
+            color: #cbd5e1;
+            margin-top: 2px;
+        }
+        #fly-btn.active {
+            background: linear-gradient(135deg, rgba(56, 189, 248, 0.92), rgba(129, 140, 248, 0.92));
+            border-color: rgba(186, 230, 253, 0.95);
+            color: #0f172a;
+        }
+        #touch-fly-btn {
+            position: fixed;
+            right: 26px;
+            bottom: 126px;
+            width: 68px;
+            height: 68px;
+            border-radius: 50%;
+            border: 2px solid rgba(255, 255, 255, 0.34);
+            background: rgba(15, 23, 42, 0.66);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            color: #f8fafc;
+            font-weight: 800;
+            font-size: 11px;
+            pointer-events: auto;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            touch-action: none;
+        }
+        #touch-fly-btn.active {
+            background: linear-gradient(135deg, rgba(56, 189, 248, 0.95), rgba(129, 140, 248, 0.95));
+            color: #0f172a;
+        }
+
+        #play-btn {
+            width: 100%;
+            padding: 14px 20px;
+            border: none;
+            border-radius: 14px;
+            font-size: 16px;
+            font-weight: 800;
+            letter-spacing: 0.3px;
+            color: #0f172a;
+            background: linear-gradient(135deg, #38bdf8, #4ade80);
+            cursor: pointer;
+            box-shadow: 0 10px 28px rgba(56, 189, 248, 0.35);
+            transition: transform 0.12s ease, filter 0.15s ease;
+        }
+
+        #play-btn:hover {
+            filter: brightness(1.06);
+        }
+
+        #play-btn:active {
+            transform: scale(0.98);
+        }
+
+        /* Принудительный горизонтальный режим на портретных экранах */
+        @media (orientation: portrait) and (max-width: 900px) {
+            html.force-landscape body {
+                position: fixed;
+                top: 0;
+                left: 100vw;
+                width: 100vh;
+                height: 100vw;
+                transform: rotate(90deg);
+                transform-origin: top left;
+            }
+            html.force-landscape .panel {
+                max-height: calc(100vw - 24px);
+            }
+        }
+
+        @media (max-height: 620px) {
+            .panel {
+                padding: 14px 18px;
+                border-radius: 16px;
+            }
+            .panel h1 {
+                font-size: 22px;
+                margin-bottom: 4px;
+            }
+            .badge {
+                margin-bottom: 8px;
+                padding: 3px 10px;
+                font-size: 10px;
+            }
+            .panel p {
+                font-size: 12.5px;
+                line-height: 1.4;
+                margin-bottom: 10px;
+            }
+            .controls-grid {
+                gap: 8px;
+                margin-bottom: 12px;
+            }
+            .ctrl-box {
+                padding: 8px 10px;
+                font-size: 11px;
+                line-height: 1.4;
+            }
+            #play-btn {
+                padding: 11px 16px;
+                font-size: 14px;
+                border-radius: 12px;
+            }
+        }
+
+        @media (max-width: 640px) {
+            .controls-grid {
+                grid-template-columns: 1fr;
+            }
+            .hud-card {
+                padding: 8px 11px;
+            }
+            .hud-title {
+                font-size: 13px;
+            }
+            #stamina-wrap {
+                bottom: 166px;
+                width: 64vw;
+            }
+            #joystick-base {
+                left: 16px;
+                bottom: 22px;
+                width: 108px;
+                height: 108px;
+            }
+            #jump-btn {
+                right: 18px;
+                bottom: 28px;
+                width: 74px;
+                height: 74px;
+            }
+            #sprint-btn {
+                right: 104px;
+                bottom: 28px;
+                width: 64px;
+                height: 64px;
+            }
+        }
+
+        /* Фиксированное стартовое меню Прототип 6 */
+        .menu-header {
+            text-align: center;
+            margin-bottom: 14px;
+        }
+        .menu-tabs {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 14px;
+            flex-wrap: wrap;
+        }
+        .menu-tab-btn {
+            flex: 1;
+            min-width: 110px;
+            padding: 9px 10px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            background: rgba(255, 255, 255, 0.06);
+            color: #e2e8f0;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background 0.15s ease, border-color 0.15s ease;
+        }
+        .menu-tab-btn.active {
+            background: rgba(56, 189, 248, 0.22);
+            border-color: rgba(56, 189, 248, 0.65);
+            color: #f8fafc;
+        }
+        .menu-section {
+            display: none;
+            text-align: left;
+            margin-bottom: 14px;
+        }
+        .menu-section.active {
+            display: block;
+        }
+        .seed-row {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        .seed-input {
+            flex: 1;
+            background: rgba(2, 6, 23, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            border-radius: 10px;
+            color: #f8fafc;
+            padding: 10px 12px;
+            font-size: 14px;
+            font-weight: 600;
+            outline: none;
+            user-select: text;
+            -webkit-user-select: text;
+        }
+        .seed-input:focus {
+            border-color: #38bdf8;
+        }
+        .seed-rand-btn {
+            padding: 10px 12px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            background: rgba(255, 255, 255, 0.08);
+            color: #f8fafc;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .seed-hint {
+            font-size: 11px;
+            color: #94a3b8;
+            line-height: 1.4;
+        }
+        .setting-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 12px;
+            padding: 10px 12px;
+            margin-bottom: 8px;
+            font-size: 12px;
+            color: #e2e8f0;
+        }
+        .setting-row input[type="range"] {
+            width: 120px;
+            accent-color: #38bdf8;
+        }
+        .setting-row select {
+            background: rgba(2, 6, 23, 0.75);
+            color: #f8fafc;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            border-radius: 8px;
+            padding: 5px 8px;
+            font-size: 12px;
+        }
+
+    </style>
+</head>
+<body>
+    <canvas id="game-canvas"></canvas>
+    <div id="water-tint"></div>
+    <div id="crosshair"></div>
+
+    <!-- Верхний HUD -->
+    <div id="hud">
+        <div class="hud-card">
+            <div class="hud-title">
+                <span id="biome-dot"></span>
+                <span id="biome-name">Биом: Равнина</span>
+            </div>
+            <div class="hud-meta" id="coords-text">X: 0 | Z: 0</div>
+            <div class="hud-meta" id="height-text">Высота: 0.0 м | FPS: 60 | Чанки: 0</div>
+        </div>
+        <div class="hud-actions">
+            <div class="hud-btn-row">
+                <button id="fly-btn" class="hud-btn" type="button" style="display:none;">Полёт: выкл</button>
+                <button id="mute-btn" class="hud-btn" type="button" title="Включить/выключить звук">🔊</button>
+                <button id="toggle-touch-btn" class="hud-btn" type="button">Тач: авто</button>
+                <button id="pause-btn" class="hud-btn" type="button">Пауза</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Полоска стамины -->
+    <div id="stamina-wrap">
+        <div class="stamina-header">
+            <span id="stamina-label">Выносливость</span>
+            <span id="stamina-val">100%</span>
+        </div>
+        <div class="stamina-track">
+            <div id="stamina-fill"></div>
+        </div>
+    </div>
+
+    <!-- Сенсорное управление -->
+    <div id="touch-controls">
+        <div id="look-zone"></div>
+        <div id="joystick-base">
+            <div id="joystick-knob"></div>
+        </div>
+        <button id="touch-fly-btn" type="button">ПОЛЁТ</button>
+        <button id="sprint-btn" type="button">БЕГ</button>
+        <button id="jump-btn" type="button">ПРЫЖОК</button>
+    </div>
+
+    <!-- Фиксированное стартовое меню / пауза -->
+    <div id="overlay">
+        <div class="panel">
+            <div class="menu-header">
+                <h1>Adventure Land</h1>
+                <div class="badge">3D Explorer • Звук биомов • Шаги, бег, плавание</div>
+            </div>
+
+            <div class="menu-tabs">
+                <button type="button" class="menu-tab-btn active" data-tab="world">Мир (Сид)</button>
+                <button type="button" class="menu-tab-btn" data-tab="controls">Управление</button>
+                <button type="button" class="menu-tab-btn" data-tab="features">Особенности</button>
+            </div>
+
+            <div id="tab-world" class="menu-section active">
+                <div class="seed-row">
+                    <input id="seed-input" class="seed-input" type="text" value="42197" placeholder="Введите сид мира (число или слово)" autocomplete="off">
+                    <button id="seed-rand-btn" class="seed-rand-btn" type="button">🎲 Случайный</button>
+                </div>
+                <div class="seed-hint">
+                    От сида зависит весь ландшафт: озёра, холмы, горные хребты до 1000 м и уникальная картина звёздного неба ночью.
+                </div>
+            </div>
+
+            <div id="tab-controls" class="menu-section">
+                <div class="controls-grid" style="margin-bottom: 10px;">
+                    <div class="ctrl-box">
+                        <strong>ПК</strong>
+                        Клик — захват мыши<br>
+                        WASD / Стрелки — ходьба<br>
+                        Shift — бег (стамина)<br>
+                        Space — прыжок / вверх<br>
+                        Ctrl / C — вниз (полёт)
+                    </div>
+                    <div class="ctrl-box">
+                        <strong>Телефон / Планшет</strong>
+                        Джойстик слева — движение<br>
+                        Свайп справа — обзор<br>
+                        «БЕГ» — спринт<br>
+                        «ПРЫЖОК» — прыжок / плавание<br>
+                        🔊 вверху — звук
+                    </div>
+                </div>
+                <div class="setting-row">
+                    <span>Чувствительность обзора: <strong id="sens-val">1.0×</strong></span>
+                    <input id="sens-range" type="range" min="0.4" max="2.2" step="0.1" value="1.0">
+                </div>
+                <div class="setting-row">
+                    <span>Сенсорное управление</span>
+                    <select id="menu-touch-select">
+                        <option value="auto">Авто</option>
+                        <option value="on">Всегда вкл</option>
+                        <option value="off">Всегда выкл</option>
+                    </select>
+                </div>
+                <div class="setting-row">
+                    <span>Рендер мира (дальность)</span>
+                    <select id="menu-render-select">
+                        <option value="eco">Эконом (−50%)</option>
+                        <option value="normal" selected>Обычный</option>
+                        <option value="extended">Расширенный (+50%)</option>
+                        <option value="ultra">Сверх расширенный (+100%)</option>
+                    </select>
+                </div>
+            </div>
+
+            <div id="tab-features" class="menu-section">
+                <div class="mode-row" style="margin-bottom: 0;">
+                    <label for="cheat-toggle">
+                        <input id="cheat-toggle" type="checkbox">
+                        <span>
+                            Режим «Чит»
+                            <span class="mode-sub">Открывает кнопку полёта (F на ПК) и делает выносливость бесконечной</span>
+                        </span>
+                    </label>
+                </div>
+            </div>
+
+            <button id="play-btn" type="button">Играть</button>
+        </div>
+    </div>
+
+    <script>
+        /* =========================================================================
+           1. КОНФИГУРАЦИЯ МИРА И ПАРАМЕТРЫ ИГРОКА
+        ========================================================================= */
+        const WORLD = {
+            CHUNK_SIZE: 40,          // Размер одного чанка (м)
+            CHUNK_SEGMENTS: 20,      // Сегментов сетки на чанк
+            RENDER_DISTANCE: 8,      // Радиус загрузки чанков в 2 раза больше (17x17 вокруг игрока)
+            WATER_LEVEL: 0.0,        // Уровень воды
+            PLAYER_EYE_HEIGHT: 1.75, // Высота глаз над опорой
+            PLAYER_RADIUS: 0.42,     // Горизонтальный радиус коллизии игрока
+            MAX_CLIMB_STEP: 0.72,    // Макс. шаг подъёма без прыжка
+            MAX_SLOPE_RATIO: 1.22,   // Макс. крутизна склона пешком (dy/dist)
+            AIR_SLOPE_RATIO: 2.35,   // Более мягкий порог крутизны в прыжке
+            GRAVITY: 24.0,
+            JUMP_SPEED: 10.6,
+            WALK_SPEED: 8.8,
+            SPRINT_SPEED: 16.5,
+            SWIM_SPEED: 7.4,
+            STAMINA_MAX: 100,
+            STAMINA_DRAIN: 24.0,
+            STAMINA_REGEN: 19.0,
+            STAMINA_DELAY: 1.1,
+            STAMINA_UNLOCK: 25.0
+        };
+
+        /* =========================================================================
+           2. ПРОЦЕДУРНЫЙ 2D-ШУМ (SEEDED VALUE NOISE + FBM)
+        ========================================================================= */
+        const SeededNoise = {
+            seed: 42197,
+            hash2(x, z) {
+                let h = Math.imul(Math.floor(x * 100) + Math.floor(this.seed), 374761393) +
+                        Math.imul(Math.floor(z * 100), 668265263);
+                h = (h ^ (h >>> 13)) | 0;
+                h = Math.imul(h, 1274126177);
+                return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+            },
+            fade(t) {
+                return t * t * (3 - 2 * t);
+            },
+            value2(x, z) {
+                const ix = Math.floor(x);
+                const iz = Math.floor(z);
+                const fx = this.fade(x - ix);
+                const fz = this.fade(z - iz);
+
+                const a = this.hash2(ix, iz);
+                const b = this.hash2(ix + 1, iz);
+                const c = this.hash2(ix, iz + 1);
+                const d = this.hash2(ix + 1, iz + 1);
+
+                return a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz;
+            },
+            fbm(x, z, octaves = 4, lacunarity = 2.0, gain = 0.5) {
+                let total = 0;
+                let amplitude = 1;
+                let frequency = 1;
+                let maxVal = 0;
+                for (let i = 0; i < octaves; i++) {
+                    total += this.value2(x * frequency, z * frequency) * amplitude;
+                    maxVal += amplitude;
+                    amplitude *= gain;
+                    frequency *= lacunarity;
+                }
+                return total / maxVal;
+            }
+        };
+
+        /* =========================================================================
+           3. БИОМЫ И ГЕНЕРАЦИЯ РЕЛЬЕФА (3 ГРАДАЦИИ ВЫСОТЫ ГОР)
+        ========================================================================= */
+        const BIOMES = {
+            LAKE:      { id: 'LAKE',      name: 'Озеро',   hex: '#38bdf8' },
+            PLAINS:    { id: 'PLAINS',    name: 'Равнина', hex: '#4ade80' },
+            FOREST:    { id: 'FOREST',    name: 'Лес',     hex: '#16a34a' },
+            HILLS:     { id: 'HILLS',     name: 'Холм',    hex: '#84cc16' },
+            MOUNTAINS: { id: 'MOUNTAINS', name: 'Горы',    hex: '#94a3b8' }
+        };
+
+        const C_SAND   = new THREE.Color(0xdcc38a);
+        const C_PEBBLE = new THREE.Color(0x9ca3af);
+        const C_PLAINS = new THREE.Color(0x69c756);
+        const C_FOREST = new THREE.Color(0x2f7e3d);
+        const C_HILLS  = new THREE.Color(0x79b842);
+        const C_ROCK   = new THREE.Color(0x7d8690);
+        const C_SLATE  = new THREE.Color(0x525b66);
+        const C_SNOW   = new THREE.Color(0xf1f5f9);
+        const C_TEMP   = new THREE.Color();
+
+        function smoothstep(edge0, edge1, x) {
+            const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+            return t * t * (3 - 2 * t);
+        }
+
+        function sampleWorld(x, z) {
+            const cont = SeededNoise.fbm(x * 0.0042, z * 0.0042, 4);
+            const moist = SeededNoise.fbm(x * 0.0075 + 112.4, z * 0.0075 - 57.1, 3);
+            const mountainTierNoise = SeededNoise.fbm(x * 0.0014 - 41.2, z * 0.0014 + 94.6, 3);
+            const detail = SeededNoise.fbm(x * 0.030, z * 0.030, 3) - 0.5;
+            const ridge = 1 - Math.abs(SeededNoise.fbm(x * 0.0085 + 33.1, z * 0.0085 + 81.7, 3) * 2 - 1);
+
+            let height = 0;
+            let biome = BIOMES.PLAINS;
+            const color = new THREE.Color();
+
+            if (cont < 0.34) {
+                // Озёра: плавное дно от ~2 м (мелкие) до 10 м (глубокие), берег сглажен
+                const lakeSizeNoise = SeededNoise.fbm(x * 0.0020 + 211.7, z * 0.0020 - 143.3, 2);
+                const sizeFactor = smoothstep(0.18, 0.82, lakeSizeNoise);
+                const maxLakeDepth = 2.0 + sizeFactor * 8.0;
+                const t = smoothstep(0.10, 0.34, cont);
+                const bowl = Math.pow(1.0 - t, 1.5);
+                height = WORLD.WATER_LEVEL - bowl * maxLakeDepth + detail * 0.25;
+                biome = height < WORLD.WATER_LEVEL + 0.45 ? BIOMES.LAKE : BIOMES.PLAINS;
+            } else if (cont < 0.54) {
+                const t = smoothstep(0.34, 0.54, cont);
+                height = 0.6 + t * 3.0 + detail * 1.1;
+                biome = moist > 0.51 ? BIOMES.FOREST : BIOMES.PLAINS;
+            } else if (cont < 0.68) {
+                // Холмы подняты в 2 раза и более плавные
+                const t = smoothstep(0.54, 0.68, cont);
+                const smoothHill = t * t * (3 - 2 * t);
+                height = 3.6 + smoothHill * 18.0 + detail * 2.4;
+                biome = moist > 0.62 ? BIOMES.FOREST : BIOMES.HILLS;
+            } else {
+                // Горы 3 категорий: мелкие 150-200 м, средние 300-500 м, высокие (хребты) 600-1000 м
+                const rawT = smoothstep(0.68, 0.99, cont);
+                // Чем выше гора, тем шире её предгорье (более плавный и масштабный подъём)
+                let targetPeak = 150 + smoothstep(0.0, 0.42, mountainTierNoise) * 50; // 150 - 200 м
+                let slopePow = 2.1;
+                if (mountainTierNoise >= 0.72) {
+                    const hT = smoothstep(0.72, 0.95, mountainTierNoise);
+                    targetPeak = 600 + hT * 400; // 600 - 1000 м (Горный хребет)
+                    slopePow = 1.45; // более широкое основание
+                } else if (mountainTierNoise >= 0.42) {
+                    const mT = smoothstep(0.42, 0.72, mountainTierNoise);
+                    targetPeak = 300 + mT * 200; // 300 - 500 м
+                    slopePow = 1.75;
+                }
+                const profile = Math.pow(rawT, slopePow);
+                const ridgeDetail = ridge * ridge * targetPeak * 0.24 * smoothstep(0.15, 0.75, rawT);
+                height = 21.6 + profile * (targetPeak - 21.6) + ridgeDetail + detail * (2.5 + rawT * 6.0);
+                biome = BIOMES.MOUNTAINS;
+            }
+
+            if (height < WORLD.WATER_LEVEL + 0.5) {
+                const shoreT = smoothstep(WORLD.WATER_LEVEL - 2.0, WORLD.WATER_LEVEL + 0.5, height);
+                color.copy(C_PEBBLE).lerp(C_SAND, shoreT);
+            } else if (height < WORLD.WATER_LEVEL + 1.8) {
+                const blendT = smoothstep(WORLD.WATER_LEVEL + 0.5, WORLD.WATER_LEVEL + 1.8, height);
+                C_TEMP.copy(moist > 0.51 ? C_FOREST : C_PLAINS);
+                color.copy(C_SAND).lerp(C_TEMP, blendT);
+            } else if (height < 26.0) {
+                const hillT = smoothstep(4.0, 26.0, height);
+                C_TEMP.copy(C_PLAINS).lerp(C_FOREST, smoothstep(0.42, 0.62, moist));
+                color.copy(C_TEMP).lerp(C_HILLS, hillT * 0.85);
+            } else if (height < 140.0) {
+                const rockT = smoothstep(26.0, 110.0, height);
+                color.copy(C_HILLS).lerp(C_ROCK, rockT);
+            } else if (height < 360.0) {
+                const slateT = smoothstep(140.0, 280.0, height);
+                color.copy(C_ROCK).lerp(C_SLATE, slateT);
+                const snowT = smoothstep(260.0, 360.0, height);
+                color.lerp(C_SNOW, snowT);
+            } else {
+                color.copy(C_SNOW);
+            }
+
+            const shade = 0.92 + detail * 0.16;
+            color.multiplyScalar(shade);
+
+            return { height, biome, color };
+        }
+
+        function findSafeSpawnPoint() {
+            const step = 3.0;
+            for (let radius = 0; radius <= 120; radius += step) {
+                const samples = radius === 0 ? 1 : Math.max(8, Math.floor((Math.PI * 2 * radius) / step));
+                for (let i = 0; i < samples; i++) {
+                    const angle = (i / samples) * Math.PI * 2;
+                    const x = Math.cos(angle) * radius;
+                    const z = Math.sin(angle) * radius;
+                    const center = sampleWorld(x, z);
+                    if (center.height < WORLD.WATER_LEVEL + 1.0 || center.height > 12.0) continue;
+
+                    const h1 = sampleWorld(x + 2, z).height;
+                    const h2 = sampleWorld(x - 2, z).height;
+                    const h3 = sampleWorld(x, z + 2).height;
+                    const h4 = sampleWorld(x, z - 2).height;
+                    const maxDiff = Math.max(
+                        Math.abs(h1 - center.height),
+                        Math.abs(h2 - center.height),
+                        Math.abs(h3 - center.height),
+                        Math.abs(h4 - center.height)
+                    );
+                    if (maxDiff < 1.35) {
+                        return { x, z, y: center.height + WORLD.PLAYER_EYE_HEIGHT };
+                    }
+                }
+            }
+            const fallback = sampleWorld(0, 0);
+            return { x: 0, z: 0, y: Math.max(fallback.height, WORLD.WATER_LEVEL + 1.0) + WORLD.PLAYER_EYE_HEIGHT };
+        }
+
+        /* =========================================================================
+           4. ПРОЦЕДУРНЫЙ WEB AUDIO САУНДСКЕЙП (ПРОТОТИП 7.2)
+           • 3–5 различных фоновых эмбиентов на каждый биом
+           • Звуки персонажа: шаги по типам поверхности, бег, прыжок, приземление, плавание
+        ========================================================================= */
+        const AmbientAudio = {
+            ctx: null,
+            masterGain: null,
+            noiseBuffer: null,
+            pinkBuffer: null,
+            windFilter: null,
+            windGain: null,
+            biomeGains: {},
+            muted: false,
+            initialized: false,
+            timers: {
+                forestBird: 1.5,
+                forestWood: 4.5,
+                forestTwig: 7.0,
+                plainsCricket: 1.2,
+                plainsLark: 4.0,
+                plainsBee: 6.5,
+                lakeSplash: 2.0,
+                lakeFrog: 3.5,
+                lakeGull: 8.0,
+                hillsHawk: 5.5,
+                hillsGust: 3.0,
+                mtnRock: 6.0,
+                mtnEcho: 4.5
+            },
+            stepTimer: 0,
+            swimTimer: 0,
+            wasInWater: false,
+            wasOnGround: true,
+            lastVy: 0,
+
+            init() {
+                if (this.initialized) {
+                    if (this.ctx && this.ctx.state === 'suspended') {
+                        this.ctx.resume().catch(() => {});
+                    }
+                    return;
+                }
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+
+                this.ctx = new AudioCtx();
+                this.masterGain = this.ctx.createGain();
+                this.masterGain.gain.value = this.muted ? 0 : 0.52;
+                this.masterGain.connect(this.ctx.destination);
+
+                // Белый шум (3 сек)
+                const bufferSize = this.ctx.sampleRate * 3;
+                this.noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = this.noiseBuffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = Math.random() * 2 - 1;
+                }
+
+                // Розовый шум (мягкий естественный фон)
+                this.pinkBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const pData = this.pinkBuffer.getChannelData(0);
+                let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+                for (let i = 0; i < bufferSize; i++) {
+                    const white = Math.random() * 2 - 1;
+                    b0 = 0.99886 * b0 + white * 0.0555179;
+                    b1 = 0.99332 * b1 + white * 0.0750759;
+                    b2 = 0.96900 * b2 + white * 0.1538520;
+                    b3 = 0.86650 * b3 + white * 0.3104856;
+                    b4 = 0.55000 * b4 + white * 0.5329522;
+                    b5 = -0.7616 * b5 - white * 0.0168980;
+                    pData[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.048;
+                    b6 = white * 0.115926;
+                }
+
+                // Базовый высотный ветер
+                const windSrc = this.ctx.createBufferSource();
+                windSrc.buffer = this.noiseBuffer;
+                windSrc.loop = true;
+                this.windFilter = this.ctx.createBiquadFilter();
+                this.windFilter.type = 'bandpass';
+                this.windFilter.frequency.value = 300;
+                this.windFilter.Q.value = 1.5;
+                this.windGain = this.ctx.createGain();
+                this.windGain.gain.value = 0.06;
+                windSrc.connect(this.windFilter);
+                this.windFilter.connect(this.windGain);
+                this.windGain.connect(this.masterGain);
+                windSrc.start();
+
+                // Фоновые слои биомов (непрерывные эмбиент-подложки)
+                const layerConfigs = [
+                    { id: 'FOREST',    freq: 520,  q: 0.7,  type: 'bandpass', lfoFreq: 0.14, lfoDepth: 110, vol: 0.13 },
+                    { id: 'LAKE',      freq: 270,  q: 0.45, type: 'lowpass',  lfoFreq: 0.24, lfoDepth: 85,  vol: 0.16 },
+                    { id: 'MOUNTAINS', freq: 230,  q: 1.8,  type: 'bandpass', lfoFreq: 0.08, lfoDepth: 110, vol: 0.15 },
+                    { id: 'HILLS',     freq: 430,  q: 0.9,  type: 'bandpass', lfoFreq: 0.16, lfoDepth: 95,  vol: 0.11 },
+                    { id: 'PLAINS',    freq: 820,  q: 0.55, type: 'bandpass', lfoFreq: 0.20, lfoDepth: 150, vol: 0.09 }
+                ];
+
+                for (const cfg of layerConfigs) {
+                    const src = this.ctx.createBufferSource();
+                    src.buffer = this.pinkBuffer;
+                    src.loop = true;
+
+                    const filter = this.ctx.createBiquadFilter();
+                    filter.type = cfg.type;
+                    filter.frequency.value = cfg.freq;
+                    filter.Q.value = cfg.q;
+
+                    const lfo = this.ctx.createOscillator();
+                    const lfoGain = this.ctx.createGain();
+                    lfo.type = 'sine';
+                    lfo.frequency.value = cfg.lfoFreq;
+                    lfoGain.gain.value = cfg.lfoDepth;
+                    lfo.connect(lfoGain);
+                    lfoGain.connect(filter.frequency);
+                    lfo.start();
+
+                    const gain = this.ctx.createGain();
+                    gain.gain.value = 0;
+                    src.connect(filter);
+                    filter.connect(gain);
+                    gain.connect(this.masterGain);
+                    src.start();
+                    this.biomeGains[cfg.id] = { gain, vol: cfg.vol };
+                }
+
+                this.initialized = true;
+            },
+
+            setMuted(mute) {
+                this.muted = mute;
+                if (this.masterGain && this.ctx) {
+                    this.masterGain.gain.setTargetAtTime(mute ? 0 : 0.52, this.ctx.currentTime, 0.12);
+                }
+            },
+
+            playTone(freqStart, freqEnd, duration, volume, type = 'sine', delay = 0) {
+                if (!this.initialized || this.muted || !this.ctx) return;
+                const start = this.ctx.currentTime + delay;
+                const osc = this.ctx.createOscillator();
+                const g = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freqStart, start);
+                osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), start + duration);
+                g.gain.setValueAtTime(0.0001, start);
+                g.gain.linearRampToValueAtTime(volume, start + duration * 0.22);
+                g.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+                osc.connect(g);
+                g.connect(this.masterGain);
+                osc.start(start);
+                osc.stop(start + duration + 0.03);
+            },
+
+            playNoiseBurst(duration, freq, q, filterType, volume, delay = 0, freqEnd = null) {
+                if (!this.initialized || this.muted || !this.ctx || !this.noiseBuffer) return;
+                const start = this.ctx.currentTime + delay;
+                const src = this.ctx.createBufferSource();
+                src.buffer = this.noiseBuffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = filterType;
+                filter.frequency.setValueAtTime(freq, start);
+                if (freqEnd !== null) {
+                    filter.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), start + duration);
+                }
+                filter.Q.value = q;
+
+                const g = this.ctx.createGain();
+                g.gain.setValueAtTime(0.0001, start);
+                g.gain.linearRampToValueAtTime(volume, start + Math.min(0.015, duration * 0.25));
+                g.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+
+                src.connect(filter);
+                filter.connect(g);
+                g.connect(this.masterGain);
+                src.start(start);
+                src.stop(start + duration + 0.03);
+            },
+
+            /* --- ЗВУКИ ПЕРСОНАЖА --- */
+            playFootstep(surface, isSprinting) {
+                if (!this.initialized || this.muted || !this.ctx) return;
+                const v = isSprinting ? 1.45 : 0.92;
+                const jitter = 0.88 + Math.random() * 0.24;
+
+                if (surface === 'WATER') {
+                    // Шлёпанье по мелководью
+                    this.playNoiseBurst(0.11, 900 * jitter, 1.2, 'bandpass', 0.075 * v, 0, 380);
+                    this.playTone(220 * jitter, 90, 0.08, 0.028 * v, 'sine');
+                } else if (surface === 'STONE') {
+                    // Камень / горы: чёткий цокот + глухой удар
+                    this.playNoiseBurst(0.055, 1900 * jitter, 2.2, 'bandpass', 0.068 * v, 0, 700);
+                    this.playTone(135 * jitter, 58, 0.06, 0.055 * v, 'triangle');
+                } else if (surface === 'SNOW') {
+                    // Снег: мягкий хруст
+                    this.playNoiseBurst(0.13, 2600 * jitter, 0.8, 'bandpass', 0.052 * v, 0, 1200);
+                } else if (surface === 'SAND') {
+                    // Песок: шуршание
+                    this.playNoiseBurst(0.10, 1500 * jitter, 0.7, 'bandpass', 0.048 * v, 0, 800);
+                } else {
+                    // Трава / земля / лес
+                    this.playNoiseBurst(0.085, 820 * jitter, 0.95, 'bandpass', 0.058 * v, 0, 320);
+                    this.playTone(95 * jitter, 46, 0.065, 0.042 * v, 'sine');
+                }
+            },
+
+            playJump(inWater) {
+                if (!this.initialized || this.muted || !this.ctx) return;
+                if (inWater) {
+                    this.playNoiseBurst(0.24, 650, 0.8, 'bandpass', 0.12, 0, 260);
+                    this.playTone(180, 320, 0.14, 0.035, 'sine');
+                } else {
+                    this.playNoiseBurst(0.09, 600, 1.0, 'lowpass', 0.07);
+                    this.playTone(110, 210, 0.10, 0.045, 'triangle');
+                }
+            },
+
+            playLand(impactSpeed, surface) {
+                if (!this.initialized || this.muted || !this.ctx) return;
+                const power = Math.max(0.3, Math.min(1.6, impactSpeed / 12.0));
+                if (surface === 'WATER') {
+                    this.playNoiseBurst(0.38, 720, 0.7, 'bandpass', 0.16 * power, 0, 200);
+                    this.playTone(160, 55, 0.18, 0.08 * power, 'sine');
+                } else if (surface === 'STONE') {
+                    this.playNoiseBurst(0.11, 1400, 1.5, 'bandpass', 0.13 * power, 0, 420);
+                    this.playTone(120, 42, 0.12, 0.11 * power, 'triangle');
+                } else {
+                    this.playNoiseBurst(0.14, 650, 0.8, 'lowpass', 0.11 * power);
+                    this.playTone(95, 38, 0.13, 0.09 * power, 'sine');
+                }
+            },
+
+            playSwimStroke() {
+                if (!this.initialized || this.muted || !this.ctx) return;
+                const jitter = 0.85 + Math.random() * 0.3;
+                this.playNoiseBurst(0.32, 480 * jitter, 0.9, 'bandpass', 0.095, 0, 190);
+                this.playNoiseBurst(0.16, 1200 * jitter, 1.4, 'bandpass', 0.042, 0.06, 520);
+            },
+
+            updateCharacterSounds(dt, opts) {
+                if (!this.initialized || !this.ctx || !opts.isPlaying) return;
+                const { isMoving, isSprinting, onGround, inWater, vy, height, biomeId } = opts;
+
+                let surface = 'GRASS';
+                if (inWater || height < WORLD.WATER_LEVEL + 0.12) surface = 'WATER';
+                else if (height > 260) surface = 'SNOW';
+                else if (biomeId === 'MOUNTAINS' || height > 28) surface = 'STONE';
+                else if (height < WORLD.WATER_LEVEL + 1.2) surface = 'SAND';
+
+                // Вход в воду
+                if (inWater && !this.wasInWater) {
+                    this.playLand(Math.max(4, Math.abs(vy)), 'WATER');
+                }
+                // Приземление на землю
+                if (!inWater && onGround && !this.wasOnGround && this.lastVy < -3.0) {
+                    this.playLand(Math.abs(this.lastVy), surface);
+                }
+                // Прыжок вверх
+                if (!inWater && !onGround && this.wasOnGround && vy > 4.0) {
+                    this.playJump(false);
+                }
+
+                // Шаги и бег
+                if (isMoving && onGround && !inWater) {
+                    this.stepTimer -= dt;
+                    if (this.stepTimer <= 0) {
+                        this.playFootstep(surface, isSprinting);
+                        this.stepTimer = isSprinting ? 0.27 : 0.44;
+                    }
+                } else {
+                    this.stepTimer = Math.min(this.stepTimer, 0.08);
+                }
+
+                // Гребки в воде
+                if (isMoving && inWater) {
+                    this.swimTimer -= dt;
+                    if (this.swimTimer <= 0) {
+                        this.playSwimStroke();
+                        this.swimTimer = 0.62;
+                    }
+                } else {
+                    this.swimTimer = Math.min(this.swimTimer, 0.15);
+                }
+
+                this.wasInWater = inWater;
+                this.wasOnGround = onGround;
+                this.lastVy = vy;
+            },
+
+            /* --- ОБНОВЛЕНИЕ ФОНОВЫХ ЭМБИЕНТОВ БИОМОВ (3–5 ВИДОВ НА БИОМ) --- */
+            update(dt, biomeId, elevation, dayFactor = 1.0) {
+                if (!this.initialized || !this.ctx) return;
+                const now = this.ctx.currentTime;
+
+                const elevFactor = Math.max(0, Math.min(1, elevation / 45));
+                this.windFilter.frequency.setTargetAtTime(260 + elevFactor * 340, now, 0.5);
+                this.windGain.gain.setTargetAtTime(0.06 + elevFactor * 0.16, now, 0.5);
+
+                // Плавный кроссфейд базовых слоёв биомов
+                for (const id of Object.keys(this.biomeGains)) {
+                    const entry = this.biomeGains[id];
+                    const target = id === biomeId ? entry.vol : 0.0;
+                    entry.gain.gain.setTargetAtTime(target, now, 1.8);
+                }
+
+                const t = this.timers;
+                const isNight = dayFactor < 0.35;
+
+                // 1) ЛЕС (5 видов эмбиентов: шелест листвы [слой], трель птиц, дятел, хруст веток, сова ночью)
+                if (biomeId === 'FOREST') {
+                    t.forestBird -= dt;
+                    if (t.forestBird <= 0) {
+                        if (isNight) {
+                            // Сова: двойное «уху-уху»
+                            this.playTone(430, 390, 0.32, 0.036, 'sine', 0);
+                            this.playTone(410, 360, 0.42, 0.032, 'sine', 0.42);
+                            t.forestBird = 5.0 + Math.random() * 6.5;
+                        } else {
+                            // Певчая птица (3–4 ноты)
+                            const base = 1600 + Math.random() * 900;
+                            this.playTone(base, base * 1.24, 0.12, 0.032, 'sine', 0);
+                            this.playTone(base * 1.28, base * 1.05, 0.11, 0.028, 'sine', 0.15);
+                            this.playTone(base * 1.15, base * 1.48, 0.14, 0.026, 'sine', 0.30);
+                            t.forestBird = 2.4 + Math.random() * 4.2;
+                        }
+                    }
+                    t.forestWood -= dt;
+                    if (t.forestWood <= 0 && !isNight) {
+                        // Дятел: быстрая дробь
+                        const hits = 3 + Math.floor(Math.random() * 3);
+                        for (let i = 0; i < hits; i++) {
+                            this.playNoiseBurst(0.032, 1350, 4.0, 'bandpass', 0.04, i * 0.085);
+                        }
+                        t.forestWood = 7.0 + Math.random() * 9.0;
+                    }
+                    t.forestTwig -= dt;
+                    if (t.forestTwig <= 0) {
+                        // Хруст ветки вдалеке
+                        this.playNoiseBurst(0.06, 980 + Math.random() * 400, 3.0, 'bandpass', 0.026);
+                        t.forestTwig = 6.5 + Math.random() * 10.0;
+                    }
+                }
+
+                // 2) РАВНИНА (4 вида: тёплый ветер [слой], сверчки, жаворонок, жужжание пчелы)
+                else if (biomeId === 'PLAINS') {
+                    t.plainsCricket -= dt;
+                    if (t.plainsCricket <= 0) {
+                        const base = 3600 + Math.random() * 450;
+                        const vol = isNight ? 0.020 : 0.011;
+                        this.playTone(base, base * 0.98, 0.055, vol, 'sine', 0);
+                        this.playTone(base, base * 0.98, 0.055, vol, 'sine', 0.09);
+                        this.playTone(base, base * 0.98, 0.055, vol, 'sine', 0.18);
+                        t.plainsCricket = (isNight ? 1.2 : 2.1) + Math.random() * 2.5;
+                    }
+                    t.plainsLark -= dt;
+                    if (t.plainsLark <= 0 && !isNight) {
+                        const base = 2200 + Math.random() * 600;
+                        this.playTone(base, base * 1.35, 0.18, 0.024, 'sine', 0);
+                        this.playTone(base * 1.3, base * 1.1, 0.14, 0.020, 'sine', 0.22);
+                        t.plainsLark = 4.5 + Math.random() * 5.5;
+                    }
+                    t.plainsBee -= dt;
+                    if (t.plainsBee <= 0 && !isNight) {
+                        // Мягкое жужжание
+                        this.playTone(155 + Math.random() * 25, 170, 0.55, 0.012, 'sawtooth', 0);
+                        t.plainsBee = 8.0 + Math.random() * 9.0;
+                    }
+                }
+
+                // 3) ОЗЕРО (4 вида: прибой/вода [слой], плеск рыбы, лягушки, крик чайки)
+                else if (biomeId === 'LAKE') {
+                    t.lakeSplash -= dt;
+                    if (t.lakeSplash <= 0) {
+                        this.playNoiseBurst(0.24, 620, 1.0, 'bandpass', 0.045, 0, 260);
+                        this.playTone(460 + Math.random() * 200, 920, 0.08, 0.022, 'sine', 0.02);
+                        t.lakeSplash = 2.6 + Math.random() * 4.5;
+                    }
+                    t.lakeFrog -= dt;
+                    if (t.lakeFrog <= 0) {
+                        const base = 180 + Math.random() * 55;
+                        this.playTone(base, base * 1.15, 0.16, 0.030, 'sawtooth', 0);
+                        this.playTone(base * 0.96, base * 1.12, 0.16, 0.026, 'sawtooth', 0.24);
+                        t.lakeFrog = (isNight ? 2.5 : 5.5) + Math.random() * 5.5;
+                    }
+                    t.lakeGull -= dt;
+                    if (t.lakeGull <= 0 && !isNight) {
+                        this.playTone(1450, 980, 0.36, 0.022, 'triangle', 0);
+                        this.playTone(1380, 920, 0.30, 0.018, 'triangle', 0.44);
+                        t.lakeGull = 9.0 + Math.random() * 10.0;
+                    }
+                }
+
+                // 4) ХОЛМЫ (3 вида: ровный ветер [слой], порыв в траве, крик ястреба)
+                else if (biomeId === 'HILLS') {
+                    t.hillsGust -= dt;
+                    if (t.hillsGust <= 0) {
+                        this.playNoiseBurst(1.4, 380, 1.2, 'bandpass', 0.055, 0, 740);
+                        t.hillsGust = 4.0 + Math.random() * 5.0;
+                    }
+                    t.hillsHawk -= dt;
+                    if (t.hillsHawk <= 0 && !isNight) {
+                        this.playTone(2100, 1450, 0.55, 0.024, 'triangle', 0);
+                        t.hillsHawk = 7.5 + Math.random() * 8.5;
+                    }
+                }
+
+                // 5) ГОРЫ (4 вида: свистящий ветер [слой], глубокие порывы, осыпание камней, эхо)
+                else if (biomeId === 'MOUNTAINS') {
+                    t.mtnRock -= dt;
+                    if (t.mtnRock <= 0) {
+                        // Осыпание камешков
+                        for (let i = 0; i < 3; i++) {
+                            this.playNoiseBurst(0.08, 1200 + Math.random() * 900, 2.2, 'bandpass', 0.032, i * 0.14, 520);
+                        }
+                        t.mtnRock = 5.5 + Math.random() * 8.0;
+                    }
+                    t.mtnEcho -= dt;
+                    if (t.mtnEcho <= 0) {
+                        // Протяжный горный порыв с эхом
+                        this.playNoiseBurst(1.8, 220, 2.5, 'bandpass', 0.068, 0, 520);
+                        this.playTone(140, 110, 1.2, 0.018, 'sine', 0.2);
+                        t.mtnEcho = 4.8 + Math.random() * 6.0;
+                    }
+                }
+            }
+        };
+
+        /* =========================================================================
+           5. НАСТРОЙКА THREE.JS, НЕБА И ОСВЕЩЕНИЯ
+        ========================================================================= */
+        const canvas = document.getElementById('game-canvas');
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x9bd7f8);
+        function updateEdgeFog() {
+            const maxDist = WORLD.RENDER_DISTANCE * WORLD.CHUNK_SIZE;
+            if (scene.fog && scene.fog.isFog) {
+                scene.fog.near = maxDist * 0.48;
+                scene.fog.far = maxDist * 0.94;
+            }
+        }
+        scene.fog = new THREE.Fog(0x9bd7f8, WORLD.RENDER_DISTANCE * WORLD.CHUNK_SIZE * 0.48, WORLD.RENDER_DISTANCE * WORLD.CHUNK_SIZE * 0.94);
+
+        const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.15, 2200);
+
+        const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x4d6b42, 0.92);
+        scene.add(hemiLight);
+
+        const sunLight = new THREE.DirectionalLight(0xfff4d6, 1.08);
+        sunLight.position.set(80, 120, 60);
+        scene.add(sunLight);
+
+        /* =========================================================================
+           6. ПРОЦЕДУРНЫЕ CANVAS-ТЕКСТУРЫ
+        ========================================================================= */
+        function createCanvasTexture(size, drawFn, repeatX = 1, repeatY = 1) {
+            const c = document.createElement('canvas');
+            c.width = size;
+            c.height = size;
+            const ctx = c.getContext('2d');
+            drawFn(ctx, size);
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(repeatX, repeatY);
+            return tex;
+        }
+
+        const terrainTex = createCanvasTexture(512, (ctx, s) => {
+            ctx.fillStyle = '#ececec';
+            ctx.fillRect(0, 0, s, s);
+            for (let i = 0; i < 4500; i++) {
+                const shade = 200 + Math.floor(Math.random() * 55);
+                ctx.fillStyle = `rgb(${shade},${shade},${shade})`;
+                ctx.fillRect(Math.random() * s, Math.random() * s, 2, 2);
+            }
+            for (let i = 0; i < 900; i++) {
+                const x = Math.random() * s;
+                const y = Math.random() * s;
+                ctx.strokeStyle = `rgba(175,175,175,${0.25 + Math.random() * 0.35})`;
+                ctx.beginPath();
+                ctx.moveTo(x, y);
+                ctx.lineTo(x + (Math.random() - 0.5) * 4, y - 3 - Math.random() * 5);
+                ctx.stroke();
+            }
+        }, 12, 12);
+
+        const pineBarkTex = createCanvasTexture(256, (ctx, s) => {
+            ctx.fillStyle = '#5c3f2b';
+            ctx.fillRect(0, 0, s, s);
+            for (let i = 0; i < 180; i++) {
+                ctx.fillStyle = Math.random() > 0.5 ? '#432b1c' : '#735038';
+                ctx.fillRect(Math.random() * s, 0, 2 + Math.random() * 5, s);
+            }
+        }, 1, 2);
+
+        const oakBarkTex = createCanvasTexture(256, (ctx, s) => {
+            ctx.fillStyle = '#6f553f';
+            ctx.fillRect(0, 0, s, s);
+            for (let i = 0; i < 240; i++) {
+                ctx.fillStyle = Math.random() > 0.5 ? '#563f2d' : '#896a4e';
+                ctx.fillRect(Math.random() * s, Math.random() * s, 3 + Math.random() * 5, 16 + Math.random() * 30);
+            }
+        }, 1, 2);
+
+        const birchBarkTex = createCanvasTexture(256, (ctx, s) => {
+            ctx.fillStyle = '#f1f5f9';
+            ctx.fillRect(0, 0, s, s);
+            for (let i = 0; i < 38; i++) {
+                ctx.fillStyle = Math.random() > 0.3 ? '#1e293b' : '#475569';
+                ctx.fillRect(Math.random() * s, Math.random() * s, 10 + Math.random() * 30, 2 + Math.random() * 4);
+            }
+        }, 1, 2);
+
+        const pineNeedleTex = createCanvasTexture(256, (ctx, s) => {
+            ctx.fillStyle = '#1f5e34';
+            ctx.fillRect(0, 0, s, s);
+            for (let i = 0; i < 650; i++) {
+                ctx.fillStyle = Math.random() > 0.5 ? '#154324' : '#2f8249';
+                ctx.fillRect(Math.random() * s, Math.random() * s, 3, 6);
+            }
+        }, 2, 2);
+
+        const oakLeafTex = createCanvasTexture(256, (ctx, s) => {
+            ctx.fillStyle = '#3b9444';
+            ctx.fillRect(0, 0, s, s);
+            for (let i = 0; i < 420; i++) {
+                ctx.fillStyle = Math.random() > 0.5 ? '#2d7635' : '#58b856';
+                ctx.beginPath();
+                ctx.arc(Math.random() * s, Math.random() * s, 3 + Math.random() * 5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }, 2, 2);
+
+        const birchLeafTex = createCanvasTexture(256, (ctx, s) => {
+            ctx.fillStyle = '#84cc16';
+            ctx.fillRect(0, 0, s, s);
+            for (let i = 0; i < 400; i++) {
+                ctx.fillStyle = Math.random() > 0.45 ? '#65a30d' : '#bef264';
+                ctx.beginPath();
+                ctx.arc(Math.random() * s, Math.random() * s, 3 + Math.random() * 4, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }, 2, 2);
+
+        const rockTex = createCanvasTexture(256, (ctx, s) => {
+            ctx.fillStyle = '#7e8790';
+            ctx.fillRect(0, 0, s, s);
+            for (let i = 0; i < 1200; i++) {
+                const shade = 92 + Math.floor(Math.random() * 78);
+                ctx.fillStyle = `rgb(${shade},${shade + 3},${shade + 6})`;
+                ctx.fillRect(Math.random() * s, Math.random() * s, 3, 3);
+            }
+            ctx.strokeStyle = 'rgba(35,41,47,0.52)';
+            for (let i = 0; i < 16; i++) {
+                ctx.beginPath();
+                let x = Math.random() * s;
+                let y = Math.random() * s;
+                ctx.moveTo(x, y);
+                for (let k = 0; k < 4; k++) {
+                    x += (Math.random() - 0.5) * 32;
+                    y += (Math.random() - 0.5) * 32;
+                    ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+            }
+        }, 1, 1);
+
+        const mossyRockTex = createCanvasTexture(256, (ctx, s) => {
+            ctx.fillStyle = '#737d84';
+            ctx.fillRect(0, 0, s, s);
+            for (let i = 0; i < 900; i++) {
+                const shade = 88 + Math.floor(Math.random() * 70);
+                ctx.fillStyle = `rgb(${shade},${shade + 3},${shade + 4})`;
+                ctx.fillRect(Math.random() * s, Math.random() * s, 3, 3);
+            }
+            for (let i = 0; i < 130; i++) {
+                ctx.fillStyle = Math.random() > 0.5 ? 'rgba(72,126,56,0.82)' : 'rgba(98,162,72,0.75)';
+                ctx.beginPath();
+                ctx.arc(Math.random() * s, Math.random() * s * 0.65, 4 + Math.random() * 7, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }, 1, 1);
+
+        const waterTex = createCanvasTexture(512, (ctx, s) => {
+            ctx.fillStyle = '#1ea7e1';
+            ctx.fillRect(0, 0, s, s);
+            for (let i = 0; i < 150; i++) {
+                const x = Math.random() * s;
+                const y = Math.random() * s;
+                const w = 18 + Math.random() * 46;
+                ctx.strokeStyle = Math.random() > 0.45 ? 'rgba(186,230,253,0.48)' : 'rgba(14,116,144,0.42)';
+                ctx.lineWidth = 2 + Math.random() * 2;
+                ctx.beginPath();
+                ctx.moveTo(x, y);
+                ctx.quadraticCurveTo(x + w * 0.5, y - 6, x + w, y);
+                ctx.stroke();
+            }
+        }, 4, 4);
+
+        /* =========================================================================
+           7. ОБЩИЕ МАТЕРИАЛЫ И ГЕОМЕТРИИ
+        ========================================================================= */
+        const terrainMaterial = new THREE.MeshLambertMaterial({ map: terrainTex, vertexColors: true, flatShading: true });
+        // Пикселизированная (NearestFilter) текстура для дальних объектов и ландшафта (оптимизация)
+        function makePixelatedTex(srcTex, grid = 32) {
+            const c = document.createElement('canvas');
+            c.width = grid;
+            c.height = grid;
+            const ctx = c.getContext('2d');
+            ctx.imageSmoothingEnabled = true;
+            ctx.drawImage(srcTex.image, 0, 0, grid, grid);
+            const pTex = new THREE.CanvasTexture(c);
+            pTex.wrapS = THREE.RepeatWrapping;
+            pTex.wrapT = THREE.RepeatWrapping;
+            pTex.repeat.copy(srcTex.repeat);
+            pTex.magFilter = THREE.NearestFilter;
+            pTex.minFilter = THREE.NearestFilter;
+            return pTex;
+        }
+        const terrainFarTex = makePixelatedTex(terrainTex, 24);
+        const terrainFarMaterial = new THREE.MeshLambertMaterial({ map: terrainFarTex, vertexColors: true, flatShading: true });
+        const rockFarMat = new THREE.MeshLambertMaterial({ map: makePixelatedTex(rockTex, 16), flatShading: true });
+        const pineCrownFarMat = new THREE.MeshLambertMaterial({ map: makePixelatedTex(pineNeedleTex, 16) });
+        const oakCrownFarMat = new THREE.MeshLambertMaterial({ map: makePixelatedTex(oakLeafTex, 16) });
+        const birchCrownFarMat = new THREE.MeshLambertMaterial({ map: makePixelatedTex(birchLeafTex, 16) });
+        const waterMaterial = new THREE.MeshPhongMaterial({
+            map: waterTex, color: 0x38bdf8, transparent: true, opacity: 0.72, shininess: 95, specular: 0xe0f2fe
+        });
+        const waterGeometry = new THREE.PlaneGeometry(WORLD.CHUNK_SIZE, WORLD.CHUNK_SIZE, 6, 6);
+        waterGeometry.rotateX(-Math.PI / 2);
+
+        const trunkGeo = new THREE.CylinderGeometry(0.23, 0.37, 3.55, 6);
+        trunkGeo.translate(0, 1.775, 0);
+        const pineTrunkMat = new THREE.MeshLambertMaterial({ map: pineBarkTex });
+        const oakTrunkMat = new THREE.MeshLambertMaterial({ map: oakBarkTex });
+        const birchTrunkMat = new THREE.MeshLambertMaterial({ map: birchBarkTex });
+
+        const pineCrownGeo = new THREE.ConeGeometry(1.68, 5.1, 7);
+        pineCrownGeo.translate(0, 4.85, 0);
+        const pineCrownMat = new THREE.MeshLambertMaterial({ map: pineNeedleTex });
+
+        const oakCrownGeo = new THREE.DodecahedronGeometry(1.78, 0);
+        oakCrownGeo.translate(0, 4.55, 0);
+        const oakCrownMat = new THREE.MeshLambertMaterial({ map: oakLeafTex });
+
+        const birchCrownGeo = new THREE.DodecahedronGeometry(1.42, 0);
+        birchCrownGeo.translate(0, 4.85, 0);
+        const birchCrownMat = new THREE.MeshLambertMaterial({ map: birchLeafTex });
+
+        const bushGeo = new THREE.DodecahedronGeometry(0.58, 0);
+        bushGeo.translate(0, 0.36, 0);
+        const bushMat = new THREE.MeshLambertMaterial({ map: oakLeafTex, color: 0xa7f3d0 });
+
+        const grassGeo = new THREE.ConeGeometry(0.14, 0.72, 4);
+        grassGeo.translate(0, 0.36, 0);
+        const grassMat = new THREE.MeshLambertMaterial({ map: oakLeafTex, color: 0x86efac });
+
+        const flowerGeo = new THREE.OctahedronGeometry(0.22, 0);
+        flowerGeo.translate(0, 0.28, 0);
+        const flowerYellowMat = new THREE.MeshLambertMaterial({ color: 0xfde047 });
+        const flowerPinkMat = new THREE.MeshLambertMaterial({ color: 0xf472b6 });
+        const flowerWhiteMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+
+        const rockGeo = new THREE.DodecahedronGeometry(0.95, 0);
+        rockGeo.translate(0, 0.4, 0);
+        const rockMat = new THREE.MeshLambertMaterial({ map: rockTex, flatShading: true });
+        const mossyRockMat = new THREE.MeshLambertMaterial({ map: mossyRockTex, flatShading: true });
+
+        const logGeo = new THREE.CylinderGeometry(0.26, 0.3, 3.2, 6);
+        logGeo.rotateZ(Math.PI / 2);
+        logGeo.translate(0, 0.2, 0);
+        const logMat = new THREE.MeshLambertMaterial({ map: mossyRockTex, color: 0x9a7b5c });
+
+        const reedGeo = new THREE.CylinderGeometry(0.05, 0.08, 1.55, 5);
+        reedGeo.translate(0, 0.77, 0);
+        const reedMat = new THREE.MeshLambertMaterial({ map: oakLeafTex, color: 0x84a92c });
+
+        const lilyGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.05, 8);
+        lilyGeo.translate(0, 0.05, 0);
+        const lilyMat = new THREE.MeshLambertMaterial({ map: oakLeafTex, color: 0x4ade80 });
+
+        const sunDisc = new THREE.Mesh(
+            new THREE.SphereGeometry(48, 24, 24),
+            new THREE.MeshBasicMaterial({ color: 0xfff3b0, fog: false })
+        );
+        scene.add(sunDisc);
+
+        const moonDisc = new THREE.Mesh(
+            new THREE.SphereGeometry(36, 24, 24),
+            new THREE.MeshBasicMaterial({ color: 0xe2e8f0, fog: false })
+        );
+        scene.add(moonDisc);
+
+        let starField = null;
+        function buildStarField(seedVal) {
+            if (starField) {
+                scene.remove(starField);
+                starField.geometry.dispose();
+                starField.material.dispose();
+            }
+            const starCount = 1200;
+            const positions = new Float32Array(starCount * 3);
+            const colors = new Float32Array(starCount * 3);
+            const radius = 1400;
+            for (let i = 0; i < starCount; i++) {
+                // Детерминированное распределение звёзд на основе сида мира
+                const u = SeededNoise.hash2(i * 1.37 + seedVal * 0.017, seedVal * 0.031 + i * 0.71);
+                const v = SeededNoise.hash2(i * 2.13 - seedVal * 0.011, i * 1.19 + seedVal * 0.043);
+                const brightSeed = SeededNoise.hash2(i * 3.71 + seedVal * 0.05, i * 0.43);
+
+                const theta = u * Math.PI * 2;
+                const phi = Math.acos(Math.max(0.02, v)); // верхняя полусфера
+                positions[i * 3]     = radius * Math.sin(phi) * Math.cos(theta);
+                positions[i * 3 + 1] = radius * Math.cos(phi);
+                positions[i * 3 + 2] = radius * Math.sin(phi) * Math.sin(theta);
+
+                // Одни звёзды тусклые, другие яркие
+                const brightness = brightSeed > 0.86 ? (0.85 + brightSeed * 0.15) : (0.28 + brightSeed * 0.45);
+                colors[i * 3]     = brightness * (0.90 + u * 0.10);
+                colors[i * 3 + 1] = brightness * 0.94;
+                colors[i * 3 + 2] = brightness;
+            }
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+            const mat = new THREE.PointsMaterial({
+                size: 4.5,
+                vertexColors: true,
+                transparent: true,
+                opacity: 0.0,
+                fog: false,
+                depthWrite: false
+            });
+            starField = new THREE.Points(geo, mat);
+            scene.add(starField);
+        }
+        buildStarField(SeededNoise.seed);
+
+        /* =========================================================================
+           8. ОЧЕРЕДЬ ЧАНКОВ И КОЛЛАЙДЕРЫ
+        ========================================================================= */
+        const activeChunks = new Map();
+        const chunkQueue = [];
+        const queuedKeys = new Set();
+        const dummy = new THREE.Object3D();
+
+        function chunkKey(cx, cz) {
+            return `${cx},${cz}`;
+        }
+
+        function createChunk(cx, cz, lodLevel = 0) {
+            const group = new THREE.Group();
+            const startX = cx * WORLD.CHUNK_SIZE;
+            const startZ = cz * WORLD.CHUNK_SIZE;
+
+            const segs = lodLevel === 0 ? WORLD.CHUNK_SEGMENTS : (lodLevel === 1 ? 10 : 5);
+            const geo = new THREE.PlaneGeometry(
+                WORLD.CHUNK_SIZE,
+                WORLD.CHUNK_SIZE,
+                segs,
+                segs
+            );
+            geo.rotateX(-Math.PI / 2);
+
+            const pos = geo.attributes.position;
+            const colors = new Float32Array(pos.count * 3);
+            let hasWater = false;
+
+            for (let i = 0; i < pos.count; i++) {
+                const vx = pos.getX(i) + startX + WORLD.CHUNK_SIZE * 0.5;
+                const vz = pos.getZ(i) + startZ + WORLD.CHUNK_SIZE * 0.5;
+                const sample = sampleWorld(vx, vz);
+
+                pos.setY(i, sample.height);
+                colors[i * 3] = sample.color.r;
+                colors[i * 3 + 1] = sample.color.g;
+                colors[i * 3 + 2] = sample.color.b;
+
+                if (sample.height < WORLD.WATER_LEVEL + 0.15) hasWater = true;
+            }
+
+            geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+            geo.computeVertexNormals();
+
+            const terrainMesh = new THREE.Mesh(geo, lodLevel >= 2 ? terrainFarMaterial : terrainMaterial);
+            terrainMesh.position.set(startX + WORLD.CHUNK_SIZE * 0.5, 0, startZ + WORLD.CHUNK_SIZE * 0.5);
+            terrainMesh.matrixAutoUpdate = false;
+            terrainMesh.updateMatrix();
+            group.add(terrainMesh);
+
+            let waterMesh = null;
+            if (hasWater) {
+                waterMesh = new THREE.Mesh(waterGeometry, waterMaterial);
+                waterMesh.position.set(startX + WORLD.CHUNK_SIZE * 0.5, WORLD.WATER_LEVEL, startZ + WORLD.CHUNK_SIZE * 0.5);
+                group.add(waterMesh);
+            }
+
+            const colliders = [];
+            const pineTrunks = [], oakTrunks = [], birchTrunks = [];
+            const pines = [], oaks = [], birches = [];
+            const bushes = [], grasses = [];
+            const flowersY = [], flowersP = [], flowersW = [];
+            const rocks = [], mossyRocks = [], logs = [];
+            const reeds = [], lilies = [];
+
+            const gridStep = 4.0;
+            const samplesPerSide = Math.floor(WORLD.CHUNK_SIZE / gridStep);
+
+            for (let gx = 0; gx < samplesPerSide; gx++) {
+                for (let gz = 0; gz < samplesPerSide; gz++) {
+                    const rx = SeededNoise.hash2(cx * 31 + gx * 7.3, cz * 17 + gz * 5.1);
+                    const rz = SeededNoise.hash2(cx * 13 + gx * 11.7, cz * 29 + gz * 3.9);
+                    const chance = SeededNoise.hash2(cx * 47 + gx * 2.1, cz * 53 + gz * 9.7);
+
+                    const wx = startX + (gx + 0.15 + rx * 0.7) * gridStep;
+                    const wz = startZ + (gz + 0.15 + rz * 0.7) * gridStep;
+
+                    const info = sampleWorld(wx, wz);
+                    const rotY = chance * Math.PI * 2;
+                    const heightJitter = 0.72 + rz * 0.95;
+                    const widthJitter = 0.80 + rx * 0.52;
+                    const scale = widthJitter;
+
+                    if (info.height < WORLD.WATER_LEVEL + 0.35) {
+                        if (info.height > WORLD.WATER_LEVEL - 0.65 && chance < 0.34) {
+                            reeds.push({ x: wx, y: Math.max(info.height, WORLD.WATER_LEVEL - 0.2), z: wz, ry: rotY, s: 0.8 + rx * 0.5 });
+                        } else if (info.height < WORLD.WATER_LEVEL - 0.7 && chance < 0.09) {
+                            lilies.push({ x: wx, y: WORLD.WATER_LEVEL, z: wz, ry: rotY, s: 0.7 + rz * 0.6 });
+                        }
+                        continue;
+                    }
+
+                    if (info.biome.id === 'FOREST') {
+                        const sy = heightJitter * 1.16;
+                        if (chance < 0.24) {
+                            pineTrunks.push({ x: wx, y: info.height - 0.15, z: wz, ry: rotY, sx: scale, sy, sz: scale });
+                            pines.push({ x: wx, y: info.height - 0.15, z: wz, ry: rotY, sx: scale, sy, sz: scale });
+                            colliders.push({ x: wx, z: wz, r: 0.37 * scale, topY: info.height + 4.1 * sy, type: 'trunk' });
+                        } else if (chance < 0.36) {
+                            const sx = scale * 0.94;
+                            const bSy = sy * 1.08;
+                            birchTrunks.push({ x: wx, y: info.height - 0.15, z: wz, ry: rotY, sx, sy: bSy, sz: sx });
+                            birches.push({ x: wx, y: info.height - 0.15, z: wz, ry: rotY, sx, sy: bSy, sz: sx });
+                            colliders.push({ x: wx, z: wz, r: 0.35 * sx, topY: info.height + 4.1 * bSy, type: 'trunk' });
+                        } else if (chance < 0.45) {
+                            const sx = scale * 1.12;
+                            const oSy = sy * 1.02;
+                            oakTrunks.push({ x: wx, y: info.height - 0.15, z: wz, ry: rotY, sx, sy: oSy, sz: sx });
+                            oaks.push({ x: wx, y: info.height - 0.15, z: wz, ry: rotY, sx, sy: oSy, sz: sx });
+                            colliders.push({ x: wx, z: wz, r: 0.40 * sx, topY: info.height + 4.1 * oSy, type: 'trunk' });
+                        } else if (chance < 0.50) {
+                            logs.push({ x: wx, y: info.height - 0.05, z: wz, ry: rotY, s: 0.85 + rx * 0.4 });
+                        } else if (chance < 0.62) {
+                            bushes.push({ x: wx, y: info.height - 0.08, z: wz, ry: rotY, s: 0.75 + rz * 0.6 });
+                        }
+                    } else if (info.biome.id === 'PLAINS') {
+                        if (chance < 0.012) {
+                            const sx = scale * 1.18;
+                            const sy = heightJitter * 1.15;
+                            oakTrunks.push({ x: wx, y: info.height - 0.15, z: wz, ry: rotY, sx, sy, sz: sx });
+                            oaks.push({ x: wx, y: info.height - 0.15, z: wz, ry: rotY, sx, sy, sz: sx });
+                            colliders.push({ x: wx, z: wz, r: 0.40 * sx, topY: info.height + 4.1 * sy, type: 'trunk' });
+                        } else if (chance < 0.025) {
+                            const s = 0.6 + rz * 0.55;
+                            rocks.push({ x: wx, y: info.height - 0.2, z: wz, ry: rotY, s });
+                            colliders.push({ x: wx, z: wz, r: 0.86 * s, topY: info.height + 1.0 * s, type: 'rock' });
+                        } else if (chance < 0.09) {
+                            bushes.push({ x: wx, y: info.height - 0.08, z: wz, ry: rotY, s: 0.7 + rz * 0.5 });
+                        } else if (chance < 0.32) {
+                            grasses.push({ x: wx, y: info.height - 0.02, z: wz, ry: rotY, s: 0.8 + rx * 0.65 });
+                        } else if (chance < 0.45) {
+                            if (rx < 0.34) flowersY.push({ x: wx, y: info.height - 0.02, z: wz, ry: rotY, s: 0.8 + rz * 0.5 });
+                            else if (rx < 0.67) flowersP.push({ x: wx, y: info.height - 0.02, z: wz, ry: rotY, s: 0.8 + rz * 0.5 });
+                            else flowersW.push({ x: wx, y: info.height - 0.02, z: wz, ry: rotY, s: 0.8 + rz * 0.5 });
+                        }
+                    } else if (info.biome.id === 'HILLS') {
+                        if (chance < 0.032) {
+                            const s = 0.65 + rx * 0.85;
+                            rocks.push({ x: wx, y: info.height - 0.22, z: wz, ry: rotY, s });
+                            colliders.push({ x: wx, z: wz, r: 0.86 * s, topY: info.height + 1.0 * s, type: 'rock' });
+                        } else if (chance < 0.062) {
+                            const sx = scale * 0.96;
+                            const sy = heightJitter * 1.14;
+                            pineTrunks.push({ x: wx, y: info.height - 0.15, z: wz, ry: rotY, sx, sy, sz: sx });
+                            pines.push({ x: wx, y: info.height - 0.15, z: wz, ry: rotY, sx, sy, sz: sx });
+                            colliders.push({ x: wx, z: wz, r: 0.37 * sx, topY: info.height + 4.1 * sy, type: 'trunk' });
+                        } else if (chance < 0.14) {
+                            bushes.push({ x: wx, y: info.height - 0.08, z: wz, ry: rotY, s: 0.75 + rz * 0.5 });
+                        }
+                    } else if (info.biome.id === 'MOUNTAINS') {
+                        if (chance < 0.18 && info.height < 26.0) {
+                            const s = 0.9 + rz * 1.45;
+                            rocks.push({ x: wx, y: info.height - 0.3, z: wz, ry: rotY, s });
+                            colliders.push({ x: wx, z: wz, r: 0.86 * s, topY: info.height + 0.95 * s, type: 'rock' });
+                        } else if (chance < 0.24 && info.height < 18.0) {
+                            const sx = scale * 0.90;
+                            const sy = heightJitter * 1.12;
+                            pineTrunks.push({ x: wx, y: info.height - 0.15, z: wz, ry: rotY, sx, sy, sz: sx });
+                            pines.push({ x: wx, y: info.height - 0.15, z: wz, ry: rotY, sx, sy, sz: sx });
+                            colliders.push({ x: wx, z: wz, r: 0.37 * sx, topY: info.height + 4.0 * sy, type: 'trunk' });
+                        }
+                    }
+                }
+            }
+
+            function addInstances(geometry, material, list) {
+                if (list.length === 0) return;
+                const inst = new THREE.InstancedMesh(geometry, material, list.length);
+                for (let i = 0; i < list.length; i++) {
+                    const item = list[i];
+                    dummy.position.set(item.x, item.y, item.z);
+                    dummy.rotation.set(0, item.ry, 0);
+                    if (item.sx !== undefined) {
+                        dummy.scale.set(item.sx, item.sy, item.sz);
+                    } else {
+                        dummy.scale.set(item.s, item.s, item.s);
+                    }
+                    dummy.updateMatrix();
+                    inst.setMatrixAt(i, dummy.matrix);
+                }
+                inst.instanceMatrix.needsUpdate = true;
+                inst.matrixAutoUpdate = false;
+                inst.updateMatrix();
+                inst.frustumCulled = false;
+                group.add(inst);
+            }
+
+            addInstances(trunkGeo, pineTrunkMat, pineTrunks);
+            addInstances(trunkGeo, oakTrunkMat, oakTrunks);
+            addInstances(trunkGeo, birchTrunkMat, birchTrunks);
+            const useFar = lodLevel >= 2;
+            addInstances(pineCrownGeo, useFar ? pineCrownFarMat : pineCrownMat, pines);
+            addInstances(oakCrownGeo, useFar ? oakCrownFarMat : oakCrownMat, oaks);
+            addInstances(birchCrownGeo, useFar ? birchCrownFarMat : birchCrownMat, birches);
+            if (lodLevel < 2) {
+                addInstances(bushGeo, bushMat, bushes);
+                addInstances(grassGeo, grassMat, grasses);
+                addInstances(flowerGeo, flowerYellowMat, flowersY);
+                addInstances(flowerGeo, flowerPinkMat, flowersP);
+                addInstances(flowerGeo, flowerWhiteMat, flowersW);
+            }
+            addInstances(rockGeo, useFar ? rockFarMat : rockMat, rocks);
+            addInstances(rockGeo, mossyRockMat, mossyRocks);
+            addInstances(logGeo, logMat, logs);
+            addInstances(reedGeo, reedMat, reeds);
+            addInstances(lilyGeo, lilyMat, lilies);
+
+            group.position.y = -4.5;
+            scene.add(group);
+            return { cx, cz, group, terrainGeo: geo, waterMesh, colliders, reveal: 0, lodLevel };
+        }
+
+        function disposeChunk(chunk) {
+            scene.remove(chunk.group);
+            chunk.terrainGeo.dispose();
+        }
+
+        function isChunkInFront(cx, cz, playerX, playerZ, fwdX, fwdZ) {
+            const centerX = (cx + 0.5) * WORLD.CHUNK_SIZE;
+            const centerZ = (cz + 0.5) * WORLD.CHUNK_SIZE;
+            const vx = centerX - playerX;
+            const vz = centerZ - playerZ;
+            const distSq = vx * vx + vz * vz;
+            // Ближайший радиус вокруг игрока всегда держим загруженным для коллизий и поворотов
+            const safeR = WORLD.CHUNK_SIZE * 1.45;
+            if (distSq <= safeR * safeR) return true;
+            const dot = vx * fwdX + vz * fwdZ;
+            // Оставляем лёгкий запас по бокам (dot >= -0.15 * dist), всё что сзади не грузим
+            const dist = Math.sqrt(distSq);
+            return dot >= -0.15 * dist;
+        }
+
+        function scheduleChunks(playerX, playerZ) {
+            const pcx = Math.floor(playerX / WORLD.CHUNK_SIZE);
+            const pcz = Math.floor(playerZ / WORLD.CHUNK_SIZE);
+            const fwdX = -Math.sin(player.yaw);
+            const fwdZ = -Math.cos(player.yaw);
+
+            for (let dx = -WORLD.RENDER_DISTANCE; dx <= WORLD.RENDER_DISTANCE; dx++) {
+                for (let dz = -WORLD.RENDER_DISTANCE; dz <= WORLD.RENDER_DISTANCE; dz++) {
+                    const cx = pcx + dx;
+                    const cz = pcz + dz;
+                    if (!isChunkInFront(cx, cz, playerX, playerZ, fwdX, fwdZ)) continue;
+                    const key = chunkKey(cx, cz);
+                    if (!activeChunks.has(key) && !queuedKeys.has(key)) {
+                        chunkQueue.push({ cx, cz, key });
+                        queuedKeys.add(key);
+                    }
+                }
+            }
+
+            // Очищаем из очереди чанки, оказавшиеся за спиной
+            for (let i = chunkQueue.length - 1; i >= 0; i--) {
+                const item = chunkQueue[i];
+                if (!isChunkInFront(item.cx, item.cz, playerX, playerZ, fwdX, fwdZ)) {
+                    queuedKeys.delete(item.key);
+                    chunkQueue.splice(i, 1);
+                }
+            }
+
+            chunkQueue.sort((a, b) => {
+                const da = (a.cx - pcx) ** 2 + (a.cz - pcz) ** 2;
+                const db = (b.cx - pcx) ** 2 + (b.cz - pcz) ** 2;
+                return da - db;
+            });
+
+            for (const [key, chunk] of activeChunks.entries()) {
+                if (
+                    Math.abs(chunk.cx - pcx) > WORLD.RENDER_DISTANCE + 1 ||
+                    Math.abs(chunk.cz - pcz) > WORLD.RENDER_DISTANCE + 1
+                ) {
+                    disposeChunk(chunk);
+                    activeChunks.delete(key);
+                }
+            }
+        }
+
+        function processChunkQueue(limit = 3) {
+            const pcx = Math.floor((typeof player !== 'undefined' ? player.x : 0) / WORLD.CHUNK_SIZE);
+            const pcz = Math.floor((typeof player !== 'undefined' ? player.z : 0) / WORLD.CHUNK_SIZE);
+            let built = 0;
+            while (chunkQueue.length > 0 && built < limit) {
+                const next = chunkQueue.shift();
+                queuedKeys.delete(next.key);
+                if (!activeChunks.has(next.key)) {
+                    const dist = Math.hypot(next.cx - pcx, next.cz - pcz);
+                    const lod = dist <= 3.2 ? 0 : (dist <= 5.5 ? 1 : 2);
+                    activeChunks.set(next.key, createChunk(next.cx, next.cz, lod));
+                    built++;
+                }
+            }
+        }
+
+        function resolveObjectCollisions(px, pz, feetY) {
+            let outX = px;
+            let outZ = pz;
+            let supportTopY = -Infinity;
+
+            const pcx = Math.floor(px / WORLD.CHUNK_SIZE);
+            const pcz = Math.floor(pz / WORLD.CHUNK_SIZE);
+
+            for (let dx = -1; dx <= 1; dx++) {
+                for (let dz = -1; dz <= 1; dz++) {
+                    const chunk = activeChunks.get(chunkKey(pcx + dx, pcz + dz));
+                    if (!chunk) continue;
+                    const list = chunk.colliders;
+                    for (let i = 0; i < list.length; i++) {
+                        const c = list[i];
+                        const vx = outX - c.x;
+                        const vz = outZ - c.z;
+                        const minDist = c.r + WORLD.PLAYER_RADIUS;
+                        const distSq = vx * vx + vz * vz;
+
+                        if (distSq < minDist * minDist) {
+                            if (c.type === 'rock' && feetY >= c.topY - 0.35) {
+                                if (c.topY > supportTopY) supportTopY = c.topY;
+                            } else if (feetY < c.topY - 0.15) {
+                                const dist = Math.sqrt(distSq) || 0.0001;
+                                const push = minDist - dist;
+                                outX += (vx / dist) * push;
+                                outZ += (vz / dist) * push;
+                            }
+                        }
+                    }
+                }
+            }
+            return { x: outX, z: outZ, supportTopY };
+        }
+
+        /* =========================================================================
+           9. ИГРОК, СПАВН, СТАМИНА И УПРАВЛЕНИЕ
+        ========================================================================= */
+        const spawn = findSafeSpawnPoint();
+        const player = {
+            x: spawn.x,
+            y: spawn.y,
+            z: spawn.z,
+            vy: 0,
+            yaw: 0,
+            pitch: 0,
+            onGround: true,
+            inWater: false,
+            stamina: WORLD.STAMINA_MAX,
+            staminaDelayTimer: 0,
+            exhausted: false,
+            isSprinting: false,
+            bobPhase: 0,
+            breathPhase: 0,
+            currentFov: 72
+        };
+
+        let isPlaying = false;
+        let cheatMode = false;
+        let flyEnabled = false;
+        const DAY_CYCLE_SECONDS = 600; // 10 минут на полные сутки
+        let dayCycleTime = 120;
+        const keys = new Set();
+        const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+        let touchMode = isTouchDevice ? 'on' : 'auto';
+
+        const touchState = {
+            moveX: 0, moveY: 0, joyTouchId: null, lookTouchId: null,
+            lastLookX: 0, lastLookY: 0, jumpPressed: false, sprintPressed: false
+        };
+
+        const overlay = document.getElementById('overlay');
+        const playBtn = document.getElementById('play-btn');
+        const cheatToggle = document.getElementById('cheat-toggle');
+        const flyBtn = document.getElementById('fly-btn');
+        const touchFlyBtn = document.getElementById('touch-fly-btn');
+        const pauseBtn = document.getElementById('pause-btn');
+        const muteBtn = document.getElementById('mute-btn');
+        const crosshair = document.getElementById('crosshair');
+        const waterTint = document.getElementById('water-tint');
+        const biomeNameEl = document.getElementById('biome-name');
+        const biomeDotEl = document.getElementById('biome-dot');
+        const coordsTextEl = document.getElementById('coords-text');
+        const heightTextEl = document.getElementById('height-text');
+        const touchControls = document.getElementById('touch-controls');
+        const toggleTouchBtn = document.getElementById('toggle-touch-btn');
+        const joystickBase = document.getElementById('joystick-base');
+        const joystickKnob = document.getElementById('joystick-knob');
+        const lookZone = document.getElementById('look-zone');
+        const jumpBtn = document.getElementById('jump-btn');
+        const sprintBtn = document.getElementById('sprint-btn');
+        const staminaFillEl = document.getElementById('stamina-fill');
+        const staminaValEl = document.getElementById('stamina-val');
+        const staminaLabelEl = document.getElementById('stamina-label');
+
+        function syncCheatUI() {
+            flyBtn.style.display = cheatMode ? 'inline-block' : 'none';
+            flyBtn.textContent = flyEnabled ? 'Полёт: вкл' : 'Полёт: выкл';
+            flyBtn.classList.toggle('active', flyEnabled);
+            touchFlyBtn.classList.toggle('active', flyEnabled);
+        }
+
+        function toggleFlyMode() {
+            if (!cheatMode) return;
+            flyEnabled = !flyEnabled;
+            player.vy = 0;
+            syncCheatUI();
+        }
+
+        flyBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            toggleFlyMode();
+        });
+        touchFlyBtn.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            toggleFlyMode();
+        }, { passive: false });
+
+        function applyTouchVisibility() {
+            const show = touchMode === 'on' || (touchMode === 'auto' && isTouchDevice);
+            touchControls.style.display = (isPlaying && show) ? 'block' : 'none';
+            touchFlyBtn.style.display = (isPlaying && show && cheatMode) ? 'flex' : 'none';
+            toggleTouchBtn.textContent = touchMode === 'on' ? 'Тач: вкл' : (touchMode === 'off' ? 'Тач: выкл' : 'Тач: авто');
+        }
+
+        muteBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            AmbientAudio.init();
+            const nextMute = !AmbientAudio.muted;
+            AmbientAudio.setMuted(nextMute);
+            muteBtn.textContent = nextMute ? '🔇' : '🔊';
+        });
+
+        toggleTouchBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (touchMode === 'auto') touchMode = 'on';
+            else if (touchMode === 'on') touchMode = 'off';
+            else touchMode = 'auto';
+            applyTouchVisibility();
+        });
+
+        function lockLandscapeAndFullscreen() {
+            document.documentElement.classList.add('force-landscape');
+            const rootEl = document.documentElement;
+            if (!document.fullscreenElement && rootEl.requestFullscreen) {
+                rootEl.requestFullscreen().catch(() => {});
+            } else if (!document.webkitFullscreenElement && rootEl.webkitRequestFullscreen) {
+                try { rootEl.webkitRequestFullscreen(); } catch (_) {}
+            }
+            if (screen.orientation && screen.orientation.lock) {
+                try { screen.orientation.lock('landscape').catch(() => {}); } catch (_) {}
+            }
+        }
+
+        let lookSensitivity = 1.0;
+        let currentSeedString = '42197';
+        const seedInput = document.getElementById('seed-input');
+        const seedRandBtn = document.getElementById('seed-rand-btn');
+        const sensRange = document.getElementById('sens-range');
+        const sensVal = document.getElementById('sens-val');
+        const menuTouchSelect = document.getElementById('menu-touch-select');
+
+        document.querySelectorAll('.menu-tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.menu-tab-btn').forEach(b => b.classList.remove('active'));
+                document.querySelectorAll('.menu-section').forEach(s => s.classList.remove('active'));
+                btn.classList.add('active');
+                const target = document.getElementById('tab-' + btn.dataset.tab);
+                if (target) target.classList.add('active');
+            });
+        });
+
+        function hashSeedString(str) {
+            const trimmed = (str || '').trim();
+            if (/^-?\d+$/.test(trimmed)) return Math.abs(parseInt(trimmed, 10)) % 999999;
+            let h = 2166136261;
+            for (let i = 0; i < trimmed.length; i++) {
+                h ^= trimmed.charCodeAt(i);
+                h = Math.imul(h, 16777619);
+            }
+            return Math.abs(h) % 999999;
+        }
+
+        if (seedRandBtn && seedInput) {
+            seedRandBtn.addEventListener('click', () => {
+                seedInput.value = String(Math.floor(1000 + Math.random() * 989999));
+            });
+        }
+        if (sensRange && sensVal) {
+            sensRange.addEventListener('input', () => {
+                lookSensitivity = parseFloat(sensRange.value) || 1.0;
+                sensVal.textContent = lookSensitivity.toFixed(1) + '×';
+            });
+        }
+        if (menuTouchSelect) {
+            menuTouchSelect.value = touchMode;
+            menuTouchSelect.addEventListener('change', () => {
+                touchMode = menuTouchSelect.value;
+                applyTouchVisibility();
+            });
+        }
+
+        const RENDER_PRESETS = {
+            eco: 4,       // −50% от обычного (8 -> 4)
+            normal: 8,    // Обычный (8)
+            extended: 12, // +50% (8 -> 12)
+            ultra: 16     // +100% (8 -> 16)
+        };
+        const FOG_PRESETS = {
+            eco: 0.0042,
+            normal: 0.0022,
+            extended: 0.0015,
+            ultra: 0.0011
+        };
+        const menuRenderSelect = document.getElementById('menu-render-select');
+        if (menuRenderSelect) {
+            menuRenderSelect.addEventListener('change', () => {
+                const mode = menuRenderSelect.value;
+                WORLD.RENDER_DISTANCE = RENDER_PRESETS[mode] || 8;
+                updateEdgeFog();
+                lastChunkUpdateX = 9999;
+                lastChunkUpdateZ = 9999;
+                scheduleChunks(player.x, player.z);
+            });
+        }
+
+        function rebuildWorldWithSeed(seedStr) {
+            SeededNoise.seed = hashSeedString(seedStr);
+            currentSeedString = (seedStr || '').trim() || '42197';
+            for (const chunk of activeChunks.values()) {
+                disposeChunk(chunk);
+            }
+            activeChunks.clear();
+            chunkQueue.length = 0;
+            queuedKeys.clear();
+
+            const newSpawn = findSafeSpawnPoint();
+            player.x = newSpawn.x;
+            player.y = newSpawn.y;
+            player.z = newSpawn.z;
+            player.vy = 0;
+            lastChunkUpdateX = 9999;
+            lastChunkUpdateZ = 9999;
+            buildStarField(SeededNoise.seed);
+            scheduleChunks(player.x, player.z);
+            processChunkQueue(9);
+        }
+
+        function startGame() {
+            AmbientAudio.init();
+            lockLandscapeAndFullscreen();
+            if (seedInput && seedInput.value.trim() !== currentSeedString && playBtn.textContent !== 'Продолжить') {
+                rebuildWorldWithSeed(seedInput.value);
+            }
+            cheatMode = Boolean(cheatToggle && cheatToggle.checked);
+            if (!cheatMode) flyEnabled = false;
+            syncCheatUI();
+            isPlaying = true;
+            overlay.style.display = 'none';
+            crosshair.style.opacity = '1';
+            applyTouchVisibility();
+            if (!isTouchDevice && canvas.requestPointerLock) {
+                try { canvas.requestPointerLock(); } catch (_) {}
+            }
+        }
+
+        function pauseGame() {
+            isPlaying = false;
+            clearInputState();
+            overlay.style.display = 'flex';
+            crosshair.style.opacity = '0';
+            playBtn.textContent = 'Продолжить';
+            applyTouchVisibility();
+            if (document.pointerLockElement === canvas && document.exitPointerLock) {
+                try { document.exitPointerLock(); } catch (_) {}
+            }
+        }
+
+        playBtn.addEventListener('click', startGame);
+        pauseBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            pauseGame();
+        });
+
+        canvas.addEventListener('click', () => {
+            if (isPlaying && !isTouchDevice && document.pointerLockElement !== canvas && canvas.requestPointerLock) {
+                try { canvas.requestPointerLock(); } catch (_) {}
+            }
+        });
+
+        document.addEventListener('pointerlockchange', () => {
+            const locked = document.pointerLockElement === canvas;
+            if (!locked && isPlaying && !isTouchDevice) {
+                pauseGame();
+            }
+        });
+
+        let isMouseDraggingLook = false;
+        let lastMouseX = 0;
+        let lastMouseY = 0;
+
+        function clearInputState() {
+            keys.clear();
+            isMouseDraggingLook = false;
+            touchState.jumpPressed = false;
+            touchState.sprintPressed = false;
+            sprintBtn.classList.remove('active');
+            resetJoystick();
+        }
+
+        canvas.addEventListener('mousedown', (e) => {
+            if (!isPlaying || e.button !== 0) return;
+            AmbientAudio.init();
+            isMouseDraggingLook = true;
+            lastMouseX = e.clientX;
+            lastMouseY = e.clientY;
+        });
+
+        window.addEventListener('mouseup', () => {
+            isMouseDraggingLook = false;
+        });
+
+        document.addEventListener('mousemove', (e) => {
+            if (!isPlaying) return;
+            const sens = 0.0022 * lookSensitivity;
+            if (document.pointerLockElement === canvas) {
+                player.yaw -= e.movementX * sens;
+                player.pitch = Math.max(-Math.PI * 0.48, Math.min(Math.PI * 0.48, player.pitch - e.movementY * sens));
+            } else if (isMouseDraggingLook) {
+                const dx = e.clientX - lastMouseX;
+                const dy = e.clientY - lastMouseY;
+                lastMouseX = e.clientX;
+                lastMouseY = e.clientY;
+                player.yaw -= dx * 0.0042 * lookSensitivity;
+                player.pitch = Math.max(-Math.PI * 0.48, Math.min(Math.PI * 0.48, player.pitch - dy * 0.0042 * lookSensitivity));
+            }
+        });
+
+        function normalizeKeyCode(e) {
+            if (e.code) return e.code;
+            const k = (e.key || '').toLowerCase();
+            if (k === 'w' || k === 'ц') return 'KeyW';
+            if (k === 's' || k === 'ы') return 'KeyS';
+            if (k === 'a' || k === 'ф') return 'KeyA';
+            if (k === 'd' || k === 'в') return 'KeyD';
+            if (k === ' ') return 'Space';
+            if (k === 'shift') return 'ShiftLeft';
+            if (k === 'escape') return 'Escape';
+            return '';
+        }
+
+        window.addEventListener('keydown', (e) => {
+            const code = normalizeKeyCode(e);
+            const k = (e.key || '').toLowerCase();
+            if (code) keys.add(code);
+            if (k === 'ц') keys.add('KeyW');
+            if (k === 'ы') keys.add('KeyS');
+            if (k === 'ф') keys.add('KeyA');
+            if (k === 'в') keys.add('KeyD');
+            if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
+                e.preventDefault();
+            }
+            if ((code === 'KeyF' || k === 'а') && isPlaying && cheatMode) {
+                toggleFlyMode();
+            }
+            if (code === 'Escape' && isPlaying) {
+                pauseGame();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            const code = normalizeKeyCode(e);
+            const k = (e.key || '').toLowerCase();
+            if (code) keys.delete(code);
+            if (k === 'ц') keys.delete('KeyW');
+            if (k === 'ы') keys.delete('KeyS');
+            if (k === 'ф') keys.delete('KeyA');
+            if (k === 'в') keys.delete('KeyD');
+        });
+
+        window.addEventListener('blur', clearInputState);
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) clearInputState();
+        });
+
+        const maxJoyRadius = 38;
+        joystickBase.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            AmbientAudio.init();
+            const t = e.changedTouches[0];
+            touchState.joyTouchId = t.identifier;
+            updateJoystick(t);
+        }, { passive: false });
+
+        joystickBase.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            for (const t of e.changedTouches) {
+                if (t.identifier === touchState.joyTouchId) updateJoystick(t);
+            }
+        }, { passive: false });
+
+        function resetJoystick() {
+            touchState.joyTouchId = null;
+            touchState.moveX = 0;
+            touchState.moveY = 0;
+            joystickKnob.style.transform = 'translate(0px, 0px)';
+        }
+        joystickBase.addEventListener('touchend', resetJoystick);
+        joystickBase.addEventListener('touchcancel', resetJoystick);
+
+        function updateJoystick(touch) {
+            const rect = joystickBase.getBoundingClientRect();
+            const cx = rect.left + rect.width / 2;
+            const cy = rect.top + rect.height / 2;
+            let dx = touch.clientX - cx;
+            let dy = touch.clientY - cy;
+            const dist = Math.hypot(dx, dy);
+            if (dist > maxJoyRadius) {
+                dx = (dx / dist) * maxJoyRadius;
+                dy = (dy / dist) * maxJoyRadius;
+            }
+            touchState.moveX = dx / maxJoyRadius;
+            touchState.moveY = dy / maxJoyRadius;
+            joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+        }
+
+        lookZone.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            const t = e.changedTouches[0];
+            touchState.lookTouchId = t.identifier;
+            touchState.lastLookX = t.clientX;
+            touchState.lastLookY = t.clientY;
+        }, { passive: false });
+
+        lookZone.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            for (const t of e.changedTouches) {
+                if (t.identifier === touchState.lookTouchId) {
+                    const dx = t.clientX - touchState.lastLookX;
+                    const dy = t.clientY - touchState.lastLookY;
+                    touchState.lastLookX = t.clientX;
+                    touchState.lastLookY = t.clientY;
+                    const sens = 0.0045 * lookSensitivity;
+                    player.yaw -= dx * sens;
+                    player.pitch = Math.max(-Math.PI * 0.48, Math.min(Math.PI * 0.48, player.pitch - dy * sens));
+                }
+            }
+        }, { passive: false });
+
+        lookZone.addEventListener('touchend', () => { touchState.lookTouchId = null; });
+        lookZone.addEventListener('touchcancel', () => { touchState.lookTouchId = null; });
+
+        jumpBtn.addEventListener('touchstart', (e) => { e.preventDefault(); touchState.jumpPressed = true; }, { passive: false });
+        jumpBtn.addEventListener('touchend', () => { touchState.jumpPressed = false; });
+        jumpBtn.addEventListener('touchcancel', () => { touchState.jumpPressed = false; });
+
+        sprintBtn.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            touchState.sprintPressed = true;
+            sprintBtn.classList.add('active');
+        }, { passive: false });
+        function endSprintTouch() {
+            touchState.sprintPressed = false;
+            sprintBtn.classList.remove('active');
+        }
+        sprintBtn.addEventListener('touchend', endSprintTouch);
+        sprintBtn.addEventListener('touchcancel', endSprintTouch);
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        /* =========================================================================
+           10. ГЛАВНЫЙ ИГРОВОЙ ЦИКЛ
+        ========================================================================= */
+        let lastTime = performance.now();
+        let fpsFrames = 0;
+        let fpsTimer = 0;
+        let currentFps = 60;
+        let lastChunkUpdateX = 9999;
+        let lastChunkUpdateZ = 9999;
+
+        scheduleChunks(player.x, player.z);
+        processChunkQueue(9);
+        applyTouchVisibility();
+
+        function animate(now) {
+            requestAnimationFrame(animate);
+
+            const dt = Math.min((now - lastTime) / 1000, 0.05);
+            lastTime = now;
+
+            processChunkQueue(2);
+
+            fpsFrames++;
+            fpsTimer += dt;
+            if (fpsTimer >= 0.4) {
+                currentFps = Math.round(fpsFrames / fpsTimer);
+                fpsFrames = 0;
+                fpsTimer = 0;
+            }
+
+            let bobOffsetY = 0;
+
+            if (isPlaying) {
+                let forwardInput = 0;
+                let rightInput = 0;
+
+                if (keys.has('KeyW') || keys.has('ArrowUp')) forwardInput += 1;
+                if (keys.has('KeyS') || keys.has('ArrowDown')) forwardInput -= 1;
+                if (keys.has('KeyD') || keys.has('ArrowRight')) rightInput += 1;
+                if (keys.has('KeyA') || keys.has('ArrowLeft')) rightInput -= 1;
+
+                if (Math.abs(touchState.moveY) > 0.05 || Math.abs(touchState.moveX) > 0.05) {
+                    forwardInput -= touchState.moveY;
+                    rightInput += touchState.moveX;
+                }
+
+                const inputLen = Math.hypot(forwardInput, rightInput);
+                if (inputLen > 1) {
+                    forwardInput /= inputLen;
+                    rightInput /= inputLen;
+                }
+                const isMoving = inputLen > 0.08;
+
+                const wantsSprint = keys.has('ShiftLeft') || keys.has('ShiftRight') || touchState.sprintPressed;
+                if (cheatMode) {
+                    player.stamina = WORLD.STAMINA_MAX;
+                    player.exhausted = false;
+                    player.isSprinting = wantsSprint && isMoving;
+                } else if (wantsSprint && isMoving && !player.inWater && !player.exhausted && player.stamina > 0) {
+                    player.isSprinting = true;
+                    player.stamina = Math.max(0, player.stamina - WORLD.STAMINA_DRAIN * dt);
+                    player.staminaDelayTimer = WORLD.STAMINA_DELAY;
+                    if (player.stamina <= 0) {
+                        player.exhausted = true;
+                        player.isSprinting = false;
+                    }
+                } else {
+                    player.isSprinting = false;
+                    if (player.staminaDelayTimer > 0) {
+                        player.staminaDelayTimer = Math.max(0, player.staminaDelayTimer - dt);
+                    } else if (player.stamina < WORLD.STAMINA_MAX) {
+                        player.stamina = Math.min(WORLD.STAMINA_MAX, player.stamina + WORLD.STAMINA_REGEN * dt);
+                        if (player.exhausted && player.stamina >= WORLD.STAMINA_UNLOCK) {
+                            player.exhausted = false;
+                        }
+                    }
+                }
+
+                const stPct = player.stamina / WORLD.STAMINA_MAX;
+                staminaFillEl.style.width = `${Math.round(stPct * 100)}%`;
+                staminaValEl.textContent = cheatMode ? '∞' : `${Math.round(stPct * 100)}%`;
+                if (cheatMode) {
+                    staminaFillEl.style.backgroundColor = '#38bdf8';
+                    staminaLabelEl.textContent = 'Выносливость (Чит)';
+                } else if (player.exhausted || stPct < 0.3) {
+                    staminaFillEl.style.backgroundColor = '#ef4444';
+                    staminaLabelEl.textContent = player.exhausted ? 'Истощён' : 'Выносливость';
+                } else if (stPct < 0.65) {
+                    staminaFillEl.style.backgroundColor = '#eab308';
+                    staminaLabelEl.textContent = 'Выносливость';
+                } else {
+                    staminaFillEl.style.backgroundColor = '#22c55e';
+                    staminaLabelEl.textContent = 'Выносливость';
+                }
+
+                const targetFov = player.isSprinting ? 81 : 72;
+                player.currentFov += (targetFov - player.currentFov) * Math.min(1, dt * 8.5);
+                if (Math.abs(camera.fov - player.currentFov) > 0.05) {
+                    camera.fov = player.currentFov;
+                    camera.updateProjectionMatrix();
+                }
+
+                const isFlying = cheatMode && flyEnabled;
+                const moveSpeed = isFlying
+                    ? (player.isSprinting ? 30.0 : 18.0)
+                    : (player.inWater
+                        ? WORLD.SWIM_SPEED
+                        : (player.isSprinting ? WORLD.SPRINT_SPEED : WORLD.WALK_SPEED));
+
+                const forwardX = -Math.sin(player.yaw);
+                const forwardZ = -Math.cos(player.yaw);
+                const rightX = Math.cos(player.yaw);
+                const rightZ = -Math.sin(player.yaw);
+
+                const moveDirX = forwardX * forwardInput + rightX * rightInput;
+                const moveDirZ = forwardZ * forwardInput + rightZ * rightInput;
+                const moveDirLen = Math.hypot(moveDirX, moveDirZ);
+                const normX = moveDirLen > 0.0001 ? moveDirX / moveDirLen : 0;
+                const normZ = moveDirLen > 0.0001 ? moveDirZ / moveDirLen : 0;
+
+                const dx = isMoving ? normX * moveSpeed * dt : 0;
+                const dz = isMoving ? normZ * moveSpeed * dt : 0;
+
+                const currFeetY = player.y - WORLD.PLAYER_EYE_HEIGHT;
+                const stepDist = Math.hypot(dx, dz);
+                let nextX = player.x + dx;
+                let nextZ = player.z + dz;
+
+                if (stepDist > 0.0001 && !player.inWater && !isFlying) {
+                    const currGroundY = sampleWorld(player.x, player.z).height;
+                    const nextGroundY = sampleWorld(nextX, nextZ).height;
+                    const rise = nextGroundY - currGroundY;
+                    const slopeRatio = rise / stepDist;
+                    const isAirborne = !player.onGround;
+                    const maxSlope = isAirborne ? WORLD.AIR_SLOPE_RATIO : WORLD.MAX_SLOPE_RATIO;
+                    const maxRise = isAirborne ? 1.65 : WORLD.MAX_CLIMB_STEP;
+
+                    const feetAllowance = isAirborne ? 0.65 : 0.18;
+                    if (rise > maxRise || (slopeRatio > maxSlope && currFeetY < nextGroundY - feetAllowance)) {
+                        nextX = player.x;
+                        nextZ = player.z;
+                    }
+                }
+
+                const col = resolveObjectCollisions(nextX, nextZ, currFeetY);
+                player.x = col.x;
+                player.z = col.z;
+
+                const groundInfo = sampleWorld(player.x, player.z);
+                const floorHeight = Math.max(groundInfo.height, col.supportTopY);
+                const minEyeY = floorHeight + WORLD.PLAYER_EYE_HEIGHT;
+                const swimSurfaceY = WORLD.WATER_LEVEL + WORLD.PLAYER_EYE_HEIGHT * 0.48;
+
+                const wantsJump = keys.has('Space') || touchState.jumpPressed;
+                const wantsDescend = keys.has('ControlLeft') || keys.has('ControlRight') || keys.has('KeyC');
+
+                if (isFlying) {
+                    player.inWater = false;
+                    player.onGround = false;
+                    let flyVy = 0;
+                    if (wantsJump) flyVy += 14.0;
+                    if (wantsDescend) flyVy -= 14.0;
+                    player.y += flyVy * dt;
+                    if (player.y < minEyeY) player.y = minEyeY;
+                } else {
+                    player.inWater = (groundInfo.height < WORLD.WATER_LEVEL - 0.15) && (player.y <= WORLD.WATER_LEVEL + 0.35);
+
+                    if (player.inWater) {
+                        if (wantsJump) {
+                            const buoy = (swimSurfaceY - player.y) * 10.0;
+                            player.vy += (buoy + 7.5 - player.vy * 4.5) * dt;
+                        } else {
+                            player.vy += (-3.4 - player.vy * 2.2) * dt;
+                        }
+                        player.y += player.vy * dt;
+                        if (player.y < minEyeY) {
+                            player.y = minEyeY;
+                            player.vy = 0;
+                        }
+                        player.onGround = false;
+                    } else {
+                        player.vy -= WORLD.GRAVITY * dt;
+                        player.y += player.vy * dt;
+                        if (player.y <= minEyeY) {
+                            player.y = minEyeY;
+                            player.vy = 0;
+                            player.onGround = true;
+                            if (wantsJump) {
+                                player.vy = WORLD.JUMP_SPEED;
+                                player.onGround = false;
+                            }
+                        }
+                    }
+                }
+
+                const currentSunElev = Math.sin(((dayCycleTime / DAY_CYCLE_SECONDS) * Math.PI * 2) - Math.PI * 0.5);
+                const currentDayFactor = smoothstep(-0.18, 0.22, currentSunElev);
+                AmbientAudio.update(dt, groundInfo.biome.id, player.y - WORLD.PLAYER_EYE_HEIGHT, currentDayFactor);
+                AmbientAudio.updateCharacterSounds(dt, {
+                    isPlaying,
+                    isMoving,
+                    isSprinting: player.isSprinting,
+                    onGround: player.onGround,
+                    inWater: player.inWater,
+                    vy: player.vy,
+                    height: player.y - WORLD.PLAYER_EYE_HEIGHT,
+                    biomeId: groundInfo.biome.id
+                });
+
+                if (isMoving && player.onGround && !player.inWater) {
+                    const bobFreq = player.isSprinting ? 13.5 : 8.5;
+                    const bobAmp = player.isSprinting ? 0.11 : 0.05;
+                    player.bobPhase += dt * bobFreq;
+                    bobOffsetY = Math.sin(player.bobPhase) * bobAmp;
+                } else {
+                    player.bobPhase = 0;
+                }
+
+                if (stPct < 0.35 || player.exhausted) {
+                    player.breathPhase += dt * 4.8;
+                    bobOffsetY += Math.sin(player.breathPhase) * 0.035;
+                }
+
+                waterTint.style.opacity = player.inWater ? '1' : '0';
+
+                if (
+                    Math.hypot(player.x - lastChunkUpdateX, player.z - lastChunkUpdateZ) > WORLD.CHUNK_SIZE * 0.35 ||
+                    Math.abs(player.yaw - (window._lastChunkYaw || 0)) > 0.35
+                ) {
+                    scheduleChunks(player.x, player.z);
+                    lastChunkUpdateX = player.x;
+                    lastChunkUpdateZ = player.z;
+                    window._lastChunkYaw = player.yaw;
+                }
+
+                biomeNameEl.textContent = `Биом: ${groundInfo.biome.name}${player.inWater ? ' (в воде)' : ''}`;
+                biomeDotEl.style.background = groundInfo.biome.hex;
+                biomeDotEl.style.boxShadow = `0 0 10px ${groundInfo.biome.hex}`;
+                coordsTextEl.textContent = `X: ${Math.round(player.x)} | Z: ${Math.round(player.z)}`;
+                heightTextEl.textContent = `Высота: ${(player.y - WORLD.PLAYER_EYE_HEIGHT).toFixed(1)} м | FPS: ${currentFps} | Чанки: ${activeChunks.size}`;
+            }
+
+            camera.position.set(player.x, player.y + bobOffsetY, player.z);
+            camera.rotation.order = 'YXZ';
+            camera.rotation.y = player.yaw;
+            camera.rotation.x = player.pitch;
+
+            waterTex.offset.x = (now * 0.00004) % 1;
+            waterTex.offset.y = (now * 0.000025) % 1;
+
+            const waveY = WORLD.WATER_LEVEL + Math.sin(now * 0.0012) * 0.025;
+            const camFwdX = -Math.sin(player.yaw);
+            const camFwdZ = -Math.cos(player.yaw);
+            for (const chunk of activeChunks.values()) {
+                chunk.group.visible = isChunkInFront(chunk.cx, chunk.cz, player.x, player.z, camFwdX, camFwdZ);
+                if (!chunk.group.visible) continue;
+                if (chunk.reveal < 1) {
+                    chunk.reveal = Math.min(1, chunk.reveal + dt * 2.2);
+                    const ease = 1 - Math.pow(1 - chunk.reveal, 3);
+                    chunk.group.position.y = -4.5 * (1 - ease);
+                }
+                if (chunk.waterMesh) {
+                    chunk.waterMesh.position.y = waveY;
+                }
+            }
+
+            dayCycleTime = (dayCycleTime + dt) % DAY_CYCLE_SECONDS;
+            const cyclePhase = dayCycleTime / DAY_CYCLE_SECONDS;
+            const sunAngle = cyclePhase * Math.PI * 2 - Math.PI * 0.5;
+            const sunElev = Math.sin(sunAngle);
+            const sunDist = 1100;
+            const sx = Math.cos(sunAngle) * sunDist;
+            const sy = sunElev * sunDist;
+
+            // Солнце полноценно заходит за горизонт и поднимается из-за него
+            sunDisc.position.set(player.x + sx, player.y + sy, player.z - 260);
+            sunDisc.visible = true;
+
+            // Луна противоположна солнцу (работает как солнце ночью)
+            const moonElev = -sunElev;
+            const mx = -sx;
+            const my = -sy;
+            moonDisc.position.set(player.x + mx, player.y + my, player.z - 260);
+            moonDisc.visible = true;
+
+            // Направленный свет: днём от солнца, ночью слабый лунный
+            if (sunElev >= 0) {
+                sunLight.position.set(player.x + sx * 0.5, Math.max(20, sy * 0.6), player.z + 80);
+                sunLight.color.setHex(0xfff4d6);
+            } else {
+                sunLight.position.set(player.x + mx * 0.5, Math.max(20, my * 0.6), player.z + 80);
+                sunLight.color.setHex(0xbfd8ff);
+            }
+
+            const dayFactor = smoothstep(-0.18, 0.22, sunElev);
+            const duskFactor = Math.exp(-Math.pow((sunElev - 0.02) / 0.16, 2));
+
+            const cNightSky = new THREE.Color(0x060b19);
+            const cDuskSky  = new THREE.Color(0xf59e8b);
+            const cDaySky   = new THREE.Color(0x9bd7f8);
+            const skyCol = cNightSky.clone().lerp(cDaySky, dayFactor).lerp(cDuskSky, duskFactor * 0.55);
+
+            scene.background.copy(skyCol);
+            scene.fog.color.copy(skyCol);
+            hemiLight.intensity = 0.22 + dayFactor * 0.78;
+            sunLight.intensity = (sunElev >= 0 ? 0.15 + dayFactor * 1.0 : 0.22 * smoothstep(0.0, 0.35, moonElev));
+
+            // Звёздное небо следует за игроком и плавно проявляется ночью
+            if (starField) {
+                starField.position.set(player.x, player.y, player.z);
+                starField.material.opacity = smoothstep(0.18, -0.14, sunElev);
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        function syncOrientationLayout() {
+            document.documentElement.classList.add('force-landscape');
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        window.addEventListener('orientationchange', () => {
+            setTimeout(syncOrientationLayout, 120);
+        });
+
+        // Инициализация Telegram Mini App (безопасно при запуске вне Telegram)
+        const tgApp = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+        function initTelegramWebApp() {
+            if (!tgApp) return;
+            try {
+                tgApp.ready();
+                tgApp.expand();
+                if (typeof tgApp.disableVerticalSwipes === 'function') {
+                    tgApp.disableVerticalSwipes();
+                }
+                if (typeof tgApp.setHeaderColor === 'function') {
+                    tgApp.setHeaderColor('#0f172a');
+                }
+                if (typeof tgApp.setBackgroundColor === 'function') {
+                    tgApp.setBackgroundColor('#0f172a');
+                }
+            } catch (_) {}
+        }
+
+        window.onload = function () {
+            initTelegramWebApp();
+            syncOrientationLayout();
+            lastTime = performance.now();
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>
